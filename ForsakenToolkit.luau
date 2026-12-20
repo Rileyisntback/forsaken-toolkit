@@ -1,4 +1,5 @@
 local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,31 +8,211 @@ local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
 
+local CONFIG_FOLDER = "ForsakenToolkit"
+local CONFIG_PATH = CONFIG_FOLDER .. "/config.json"
+
+local VALID_CLONE_MODES = {
+    ["Direct Ram"] = true,
+    ["In Front"] = true,
+    ["Between Us"] = true,
+    ["Strafe Block"] = true,
+    ["Follow Me"] = true,
+}
+
+local VALID_IGNORE_LABELS = {
+    Shedletsky = true,
+    Guest = true,
+    ["Jane Doe"] = true,
+    ["Two Time"] = true,
+    Chance = true,
+}
+
+local envGlobals = getfenv() :: any
+local fnWriteFile = envGlobals.writefile
+local fnReadFile = envGlobals.readfile
+local fnIsFile = envGlobals.isfile
+local fnIsFolder = envGlobals.isfolder
+local fnMakeFolder = envGlobals.makefolder
+local hasFilePersistence = type(fnWriteFile) == "function"
+    and type(fnReadFile) == "function"
+    and type(fnIsFile) == "function"
+
+local function sanitizeIgnoreList(rawList)
+    local out = {}
+    if type(rawList) ~= "table" then
+        return out
+    end
+    local seen = {}
+    for _, item in ipairs(rawList) do
+        local label = if type(item) == "table" then item.Title else item
+        if type(label) == "string" and VALID_IGNORE_LABELS[label] and not seen[label] then
+            seen[label] = true
+            table.insert(out, label)
+        end
+    end
+    return out
+end
+
+local function isValidKeybindName(name)
+    if type(name) ~= "string" or name == "" then
+        return false
+    end
+    local ok, keyCode = pcall(function()
+        return Enum.KeyCode[name]
+    end)
+    return ok and typeof(keyCode) == "EnumItem"
+end
+
+local function readSavedConfigFromDisk()
+    if not hasFilePersistence then
+        return nil
+    end
+    local okExists, exists = pcall(fnIsFile, CONFIG_PATH)
+    if not okExists or not exists then
+        return nil
+    end
+    local okRead, raw = pcall(fnReadFile, CONFIG_PATH)
+    if not okRead or type(raw) ~= "string" or raw == "" then
+        return nil
+    end
+    local okDecode, decoded = pcall(function()
+        return HttpService:JSONDecode(raw)
+    end)
+    if okDecode and type(decoded) == "table" then
+        return decoded
+    end
+    return nil
+end
+
 local genv = getgenv()
+local loadedFromDisk = false
 local Settings = genv.__ForsakenToolkitSettings
 if type(Settings) ~= "table" then
     local character = LocalPlayer.Character
     Settings = {
         AntiBlock = true,
         AntiBlockRange = 14,
+        KillerAutoParry = true,
+        KillerAutoParryRange = 18,
+        KillerAutoParryIgnore = {},
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
         CloneSandbag = true,
         CloneSandbagMode = "Direct Ram",
         CloneSandbagLead = 2,
         GUIKeybind = "P",
     }
+
+    local saved = readSavedConfigFromDisk()
+    if saved then
+        loadedFromDisk = true
+        if type(saved.AntiBlock) == "boolean" then
+            Settings.AntiBlock = saved.AntiBlock
+        end
+        if tonumber(saved.AntiBlockRange) ~= nil then
+            Settings.AntiBlockRange = math.clamp(tonumber(saved.AntiBlockRange) :: number, 6, 20)
+        end
+        if type(saved.KillerAutoParry) == "boolean" then
+            Settings.KillerAutoParry = saved.KillerAutoParry
+        end
+        if tonumber(saved.KillerAutoParryRange) ~= nil then
+            Settings.KillerAutoParryRange = math.clamp(tonumber(saved.KillerAutoParryRange) :: number, 8, 35)
+        end
+        if type(saved.KillerAutoParryIgnore) == "table" then
+            Settings.KillerAutoParryIgnore = sanitizeIgnoreList(saved.KillerAutoParryIgnore)
+        end
+        if type(saved.LegacyTwoTime) == "boolean" then
+            Settings.LegacyTwoTime = saved.LegacyTwoTime
+        end
+        if type(saved.CloneSandbag) == "boolean" then
+            Settings.CloneSandbag = saved.CloneSandbag
+        end
+        if type(saved.CloneSandbagMode) == "string" and VALID_CLONE_MODES[saved.CloneSandbagMode] then
+            Settings.CloneSandbagMode = saved.CloneSandbagMode
+        end
+        if tonumber(saved.CloneSandbagLead) ~= nil then
+            Settings.CloneSandbagLead = math.clamp(tonumber(saved.CloneSandbagLead) :: number, 0, 8)
+        end
+        if isValidKeybindName(saved.GUIKeybind) then
+            Settings.GUIKeybind = saved.GUIKeybind
+        end
+    end
+
     genv.__ForsakenToolkitSettings = Settings
 end
-Settings.GUIKeybind = Settings.GUIKeybind or "P"
+Settings.AntiBlockRange = math.clamp(tonumber(Settings.AntiBlockRange) or 14, 6, 20)
+Settings.GUIKeybind = if isValidKeybindName(Settings.GUIKeybind) then Settings.GUIKeybind else "P"
+if Settings.KillerAutoParry == nil then
+    Settings.KillerAutoParry = true
+end
+Settings.KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+Settings.KillerAutoParryIgnore = sanitizeIgnoreList(Settings.KillerAutoParryIgnore)
 if Settings.CloneSandbag == nil then
     Settings.CloneSandbag = true
 end
-Settings.CloneSandbagMode = Settings.CloneSandbagMode or "Direct Ram"
-Settings.CloneSandbagLead = tonumber(Settings.CloneSandbagLead) or 2
+Settings.CloneSandbagMode = if type(Settings.CloneSandbagMode) == "string" and VALID_CLONE_MODES[Settings.CloneSandbagMode]
+    then Settings.CloneSandbagMode
+    else "Direct Ram"
+Settings.CloneSandbagLead = math.clamp(tonumber(Settings.CloneSandbagLead) or 2, 0, 8)
 Settings.ServerPushAssist = nil
 Settings.GuestChargeAim = nil
 Settings.VeeBumperAssist = nil
 Settings.PushBlock = nil
+Settings.AutoParry = nil
+Settings.AutoParryPunch = nil
+Settings.AutoParryRange = nil
+
+local lastSavedConfigJson = nil
+
+local function buildConfigSnapshot()
+    return {
+        AntiBlock = Settings.AntiBlock == true,
+        AntiBlockRange = math.clamp(tonumber(Settings.AntiBlockRange) or 14, 6, 20),
+        KillerAutoParry = Settings.KillerAutoParry == true,
+        KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35),
+        KillerAutoParryIgnore = sanitizeIgnoreList(Settings.KillerAutoParryIgnore),
+        LegacyTwoTime = Settings.LegacyTwoTime == true,
+        CloneSandbag = Settings.CloneSandbag == true,
+        CloneSandbagMode = Settings.CloneSandbagMode,
+        CloneSandbagLead = math.clamp(tonumber(Settings.CloneSandbagLead) or 2, 0, 8),
+        GUIKeybind = Settings.GUIKeybind,
+    }
+end
+
+local function saveSettingsToDisk(forceWrite)
+    if not hasFilePersistence then
+        return false
+    end
+    local okEncode, encoded = pcall(function()
+        return HttpService:JSONEncode(buildConfigSnapshot())
+    end)
+    if not okEncode or type(encoded) ~= "string" then
+        return false
+    end
+    if not forceWrite and encoded == lastSavedConfigJson then
+        return true
+    end
+    if type(fnIsFolder) == "function" and type(fnMakeFolder) == "function" then
+        local okCheck, exists = pcall(fnIsFolder, CONFIG_FOLDER)
+        if not okCheck or not exists then
+            pcall(fnMakeFolder, CONFIG_FOLDER)
+        end
+    end
+    local okWrite = pcall(fnWriteFile, CONFIG_PATH, encoded)
+    if okWrite then
+        lastSavedConfigJson = encoded
+        return true
+    end
+    return false
+end
+
+local function formatConfigGuideText(keyName)
+    if hasFilePersistence then
+        return keyName .. " shows or hides this window. Auto-save & auto-load active (" .. CONFIG_PATH .. ")."
+    end
+    return keyName .. " shows or hides this window. Session-only persistence (executor file APIs unavailable)."
+end
+
+saveSettingsToDisk(not loadedFromDisk)
 
 genv.__ForsakenToolkitGeneration = (tonumber(genv.__ForsakenToolkitGeneration) or 0) + 1
 local executionGeneration = genv.__ForsakenToolkitGeneration
@@ -127,7 +308,7 @@ end)
 local Window = WindUI:CreateWindow({
     Title = "Forsaken Toolkit",
     Icon = "shield",
-    Author = "Anti Block • Legacy Two Time",
+    Author = "Killers • Sandbagging • Skins • Config",
     Size = UDim2.fromOffset(650, 440),
     MinSize = Vector2.new(560, 350),
     Theme = "Dark",
@@ -136,27 +317,38 @@ local Window = WindUI:CreateWindow({
     IgnoreAlerts = true,
 })
 
-local FeaturesTab = Window:Tab({
-    Title = "Features",
-    Icon = "sliders-horizontal",
+local KillersTab = Window:Tab({
+    Title = "Killers",
+    Icon = "swords",
 })
 
-local InstructionsParagraph = FeaturesTab:Paragraph({
-    Title = "Role-aware features",
-    Desc = "Anti Block works as a killer. Legacy Two Time only changes your own local appearance. " .. currentGUIKeybind .. " shows or hides this window.",
+local SandbagTab = Window:Tab({
+    Title = "Sandbagging",
+    Icon = "users",
 })
 
-local AntiBlockToggle = FeaturesTab:Toggle({
+local SkinsTab = Window:Tab({
+    Title = "Skins",
+    Icon = "user-round",
+})
+
+local ConfigTab = Window:Tab({
+    Title = "Config",
+    Icon = "settings",
+})
+
+local AntiBlockToggle = KillersTab:Toggle({
     Title = "Anti Block",
     Desc = "Cancels your M1 before it is sent when a nearby Guest is blocking.",
     Icon = "shield-ban",
     Value = Settings.AntiBlock,
     Callback = function(value)
         Settings.AntiBlock = value
+        saveSettingsToDisk(false)
     end,
 })
 
-FeaturesTab:Slider({
+KillersTab:Slider({
     Title = "Anti Block Range",
     Desc = "Maximum Guest distance in studs. The Guest must also be in front of you.",
     Value = {
@@ -167,30 +359,63 @@ FeaturesTab:Slider({
     Step = 1,
     Callback = function(value)
         Settings.AntiBlockRange = value
+        saveSettingsToDisk(false)
     end,
 })
 
-local LegacyToggle = FeaturesTab:Toggle({
-    Title = "Legacy Two Time",
-    Desc = "Plain old Legacy Two Time appearance with no milestone accessories and the original animations.",
-    Icon = "user-round",
-    Value = Settings.LegacyTwoTime,
+local KillerAutoParryToggle = KillersTab:Toggle({
+    Title = "Killer Auto Parry (Raging Pace / 404)",
+    Desc = "Uses RagingPace (Slasher) or 404Error (JohnDoe) on nearby survivor stun animations or sounds.",
+    Icon = "shield-alert",
+    Value = Settings.KillerAutoParry,
     Callback = function(value)
-        Settings.LegacyTwoTime = value
+        Settings.KillerAutoParry = value
+        saveSettingsToDisk(false)
     end,
 })
 
-local CloneSandbagToggle = FeaturesTab:Toggle({
+KillersTab:Slider({
+    Title = "Killer Auto Parry Range",
+    Desc = "Detection distance (studs) for melee stuns (Chance gun checks up to 75 studs with line of sight).",
+    Value = {
+        Min = 8,
+        Max = 35,
+        Default = Settings.KillerAutoParryRange,
+    },
+    Step = 1,
+    Callback = function(value)
+        Settings.KillerAutoParryRange = value
+        saveSettingsToDisk(false)
+    end,
+})
+
+KillersTab:Dropdown({
+    Title = "Ignore Survivors (Auto Parry)",
+    Desc = "Selected survivors will NOT trigger Killer Auto Parry.",
+    Values = { "Shedletsky", "Guest", "Jane Doe", "Two Time", "Chance" },
+    Value = sanitizeIgnoreList(Settings.KillerAutoParryIgnore),
+    Multi = true,
+    AllowNone = true,
+    Callback = function(selected)
+        if type(selected) == "table" then
+            Settings.KillerAutoParryIgnore = sanitizeIgnoreList(selected)
+            saveSettingsToDisk(false)
+        end
+    end,
+})
+
+local CloneSandbagToggle = SandbagTab:Toggle({
     Title = "007n7 Clone Sandbag (Server-Sided)",
     Desc = "Drives your 26-speed [Cursor] Clone into the killer or traces your moves in Follow Me mode. Switch Inject to [Cursor] manually.",
     Icon = "users",
     Value = Settings.CloneSandbag,
     Callback = function(value)
         Settings.CloneSandbag = value
+        saveSettingsToDisk(false)
     end,
 })
 
-FeaturesTab:Dropdown({
+SandbagTab:Dropdown({
     Title = "Clone Sandbag Mode",
     Desc = "How your 007n7 [Cursor] Clone steers.",
     Values = { "Direct Ram", "In Front", "Between Us", "Strafe Block", "Follow Me" },
@@ -200,11 +425,12 @@ FeaturesTab:Dropdown({
     Callback = function(value)
         if type(value) == "string" then
             Settings.CloneSandbagMode = value
+            saveSettingsToDisk(false)
         end
     end,
 })
 
-FeaturesTab:Slider({
+SandbagTab:Slider({
     Title = "Clone Lead Distance",
     Desc = "Lead distance ahead of the killer, or prediction horizon in Follow Me mode.",
     Value = {
@@ -215,22 +441,39 @@ FeaturesTab:Slider({
     Step = 1,
     Callback = function(value)
         Settings.CloneSandbagLead = value
+        saveSettingsToDisk(false)
     end,
 })
 
-FeaturesTab:Paragraph({
-    Title = "Scope",
-    Desc = "007n7 Clone Sandbag is genuine server-sided collision (requires 007n7 with Inject set to [Cursor]). Anti Block cancels killer M1s against blocking Guests, and Legacy Two Time is client-only.",
+local LegacyToggle = SkinsTab:Toggle({
+    Title = "Legacy Two Time",
+    Desc = "Plain old Legacy Two Time appearance with no milestone accessories and the original animations.",
+    Icon = "user-round",
+    Value = Settings.LegacyTwoTime,
+    Callback = function(value)
+        Settings.LegacyTwoTime = value
+        saveSettingsToDisk(false)
+    end,
 })
 
-local GUIKeybindElement = FeaturesTab:Keybind({
+local GUIKeybindElement = ConfigTab:Keybind({
     Title = "GUI Toggle Keybind",
     Desc = "Choose a keyboard key that shows or hides this window. It applies as soon as the key is selected.",
     Value = currentGUIKeybind,
     Callback = function() end,
 })
 
-FeaturesTab:Select()
+local InstructionsParagraph = ConfigTab:Paragraph({
+    Title = "Menu & Auto-Save",
+    Desc = formatConfigGuideText(currentGUIKeybind),
+})
+
+ConfigTab:Paragraph({
+    Title = "Scope",
+    Desc = "Killers: Anti Block + Killer Auto Parry (Guest only triggers on Parry Punch, Jane Doe only triggers when you have Resonance). Sandbagging: server-sided 007n7 [Cursor] Clone. Skins: client-only Legacy Two Time.",
+})
+
+KillersTab:Select()
 
 local PlayersFolder = workspace:WaitForChild("Players")
 local KillersFolder = PlayersFolder:WaitForChild("Killers")
@@ -1538,6 +1781,733 @@ ToolkitState.override(MousePosModule, "GetMousePos", function(self, ...)
     return originalGetMousePos(self, ...)
 end)
 
+local function normalizeAssetId(value)
+    if type(value) ~= "string" then
+        return nil
+    end
+    return string.match(value, "%d+")
+end
+
+local function getAbilityButton(abilityName)
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local mainUI = playerGui and playerGui:FindFirstChild("MainUI")
+    local container = mainUI and mainUI:FindFirstChild("AbilityContainer")
+    return container and container:FindFirstChild(abilityName) or nil
+end
+
+local function isAbilityOffCooldown(button)
+    if not button then
+        return true
+    end
+    local cdLabel = button:FindFirstChild("CooldownTime")
+    if cdLabel and cdLabel:IsA("TextLabel") and cdLabel.Text ~= "" then
+        return false
+    end
+    return true
+end
+
+local function hasLineOfSight(fromPos, toPos)
+    local delta = toPos - fromPos
+    if delta.Magnitude <= 0.1 then
+        return true
+    end
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local filter = { KillersFolder, SurvivorsFolder }
+    local ragdolls = workspace:FindFirstChild("Ragdolls")
+    if ragdolls then
+        table.insert(filter, ragdolls)
+    end
+    if workspace.CurrentCamera then
+        table.insert(filter, workspace.CurrentCamera)
+    end
+    if LocalPlayer.Character then
+        table.insert(filter, LocalPlayer.Character)
+    end
+    params.FilterDescendantsInstances = filter
+    params.RespectCanCollide = true
+    params.CollisionGroup = "Killers"
+    params.IgnoreWater = true
+
+    -- Check both torso (+0.5) and waist (-0.5) heights in BOTH directions so thin
+    -- 0.2-stud map walls block even when a character is pressed flush against a wall,
+    -- while CollisionGroup="Killers" ignores invisible KillerOnly pass-through barriers.
+    for _, yOffset in ipairs({ 0.5, -0.5 }) do
+        local pA = Vector3.new(fromPos.X, fromPos.Y + yOffset, fromPos.Z)
+        local pB = Vector3.new(toPos.X, toPos.Y + yOffset, toPos.Z)
+        if workspace:Raycast(pA, pB - pA, params) ~= nil then
+            return false
+        end
+        if workspace:Raycast(pB, pA - pB, params) ~= nil then
+            return false
+        end
+    end
+
+    return true
+end
+
+-- Killer Auto Parry: detects survivor stun animations AND sounds (Shedletsky,
+-- Guest1337 Parry, TwoTime, Chance, JaneDoe with Resonance across all skins)
+-- and casts RagingPace on Slasher variants or 404Error on JohnDoe variants.
+local StatusesModuleScript = ReplicatedStorage:FindFirstChild("Modules")
+    and ReplicatedStorage.Modules:FindFirstChild("Gameplay")
+    and ReplicatedStorage.Modules.Gameplay:FindFirstChild("Statuses")
+local StatusesModule = nil
+if StatusesModuleScript and StatusesModuleScript:IsA("ModuleScript") then
+    local ok, mod = safeRequire(StatusesModuleScript)
+    if ok and type(mod) == "table" then
+        StatusesModule = mod
+    end
+end
+
+local KILLER_PARRY_ABILITY = {
+    Slasher = "RagingPace",
+    SlasherMasked = "RagingPace",
+    SlasherSwift = "RagingPace",
+    ["!Slasher_FRIDAY"] = "RagingPace",
+    Jason = "RagingPace",
+    JohnDoe = "404Error",
+    ["!JohnDoe_MARCH"] = "404Error",
+}
+
+local KILLER_PARRY_IGNORE_FAMILY = {
+    Shedletsky = "Shedletsky",
+    Guest = "Guest1337",
+    ["Jane Doe"] = "JaneDoe",
+    ["Two Time"] = "TwoTime",
+    Chance = "Chance",
+}
+
+local SURVIVOR_STUN_RULES = {
+    Shedletsky = {
+        Family = "Shedletsky",
+        Anims = { Slash = true },
+        Sounds = { Unsheath = true, Slash = true },
+        MaxAnimTime = 0.55,
+        Ranged = false,
+        RequiresResonance = false,
+        RequiresParryWindow = false,
+    },
+    ShedletskyMasked = {
+        Family = "Shedletsky",
+        Anims = { Slash = true },
+        Sounds = { Unsheath = true, Slash = true },
+        MaxAnimTime = 0.55,
+        Ranged = false,
+        RequiresResonance = false,
+        RequiresParryWindow = false,
+    },
+    Guest1337 = {
+        Family = "Guest1337",
+        Anims = { Punch = true, ParryPunch = true },
+        Sounds = { Parry = true },
+        MaxAnimTime = 0.45,
+        Ranged = false,
+        RequiresResonance = false,
+        RequiresParryWindow = true,
+    },
+    TwoTime = {
+        Family = "TwoTime",
+        Anims = { Stab = true, LungeStart = true, LungeLoop = true },
+        Sounds = { Stab = true, CrouchStab = true },
+        MaxAnimTime = 0.5,
+        Ranged = false,
+        RequiresResonance = false,
+        RequiresParryWindow = false,
+    },
+    Chance = {
+        Family = "Chance",
+        Anims = { AimGun = true, GunFire = true },
+        Sounds = { GunWindUpSFX = true, GunFireSuccessSFX = true },
+        MaxAnimTime = 0.85,
+        Ranged = true,
+        RequiresResonance = false,
+        RequiresParryWindow = false,
+    },
+    JaneDoe = {
+        Family = "JaneDoe",
+        Anims = { Axe = true },
+        Sounds = { Draw = true, Swing = true },
+        MaxAnimTime = 0.8,
+        Ranged = false,
+        RequiresResonance = true,
+        RequiresParryWindow = false,
+    },
+    JaneDoeMasked = {
+        Family = "JaneDoe",
+        Anims = { Axe = true },
+        Sounds = { Draw = true, Swing = true },
+        MaxAnimTime = 0.8,
+        Ranged = false,
+        RequiresResonance = true,
+        RequiresParryWindow = false,
+    },
+}
+
+local loadedSurvivorStunSignatures = {}
+local survivorStunAnimIds = {}
+local survivorStunSoundIds = {}
+local guestBlockSuccessSoundIds = {}
+
+local killerParryState = {
+    LastParryTime = 0,
+    LastNotification = 0,
+    ParriesFired = 0,
+    LastSourceLabel = nil,
+    TriggeredSignals = {},
+    LastPrune = 0,
+    GuestBlockSuccessAt = {},
+}
+
+local function resetKillerParryState()
+    table.clear(killerParryState.TriggeredSignals)
+    table.clear(killerParryState.GuestBlockSuccessAt)
+end
+
+local function collectStunAssetIds(value, outMap, entry)
+    if type(value) == "string" then
+        local norm = normalizeAssetId(value)
+        if norm then
+            outMap[norm] = entry
+        end
+    elseif type(value) == "table" then
+        for _, v in pairs(value) do
+            if type(v) == "string" or type(v) == "table" then
+                collectStunAssetIds(v, outMap, entry)
+            end
+        end
+    end
+end
+
+local function scanSurvivorConfigForStuns(configScript, rule)
+    if not configScript or not configScript:IsA("ModuleScript") then
+        return
+    end
+
+    local ok, cfg = safeRequire(configScript)
+    if not ok or type(cfg) ~= "table" then
+        return
+    end
+
+    local entry = {
+        Family = rule.Family,
+        Ranged = rule.Ranged,
+        MaxAnimTime = rule.MaxAnimTime,
+        RequiresResonance = rule.RequiresResonance,
+        RequiresParryWindow = rule.RequiresParryWindow,
+    }
+
+    if type(cfg.Animations) == "table" then
+        for key, value in pairs(cfg.Animations) do
+            if type(key) == "string" and rule.Anims[key] then
+                collectStunAssetIds(value, survivorStunAnimIds, entry)
+            end
+        end
+    end
+
+    if type(cfg.Sounds) == "table" then
+        for key, value in pairs(cfg.Sounds) do
+            if type(key) == "string" and rule.Sounds[key] then
+                collectStunAssetIds(value, survivorStunSoundIds, entry)
+            end
+        end
+        if rule.Family == "Guest1337" and cfg.Sounds.BlockSuccess ~= nil then
+            collectStunAssetIds(cfg.Sounds.BlockSuccess, guestBlockSuccessSoundIds, true)
+        end
+    end
+end
+
+local function loadSurvivorStunSignatures(survivorName)
+    if type(survivorName) ~= "string" or loadedSurvivorStunSignatures[survivorName] then
+        return
+    end
+    loadedSurvivorStunSignatures[survivorName] = true
+
+    local rule = SURVIVOR_STUN_RULES[survivorName]
+    if not rule then
+        return
+    end
+
+    local assets = ReplicatedStorage:FindFirstChild("Assets")
+    if not assets then
+        return
+    end
+
+    local survAssets = assets:FindFirstChild("Survivors")
+    local baseFolder = survAssets and survAssets:FindFirstChild(survivorName)
+    if baseFolder then
+        scanSurvivorConfigForStuns(baseFolder:FindFirstChild("Config"), rule)
+    end
+
+    local skins = assets:FindFirstChild("Skins")
+    local survSkins = skins and skins:FindFirstChild("Survivors")
+    local skinFolder = survSkins and survSkins:FindFirstChild(survivorName)
+    if skinFolder then
+        for _, skin in ipairs(skinFolder:GetChildren()) do
+            scanSurvivorConfigForStuns(skin:FindFirstChild("Config"), rule)
+        end
+    end
+end
+
+local function isSurvivorFamilyIgnored(family)
+    local ignoreList = Settings.KillerAutoParryIgnore
+    if type(ignoreList) ~= "table" then
+        return false
+    end
+    for _, item in ipairs(ignoreList) do
+        local label = if type(item) == "table" then item.Title else item
+        if KILLER_PARRY_IGNORE_FAMILY[label] == family then
+            return true
+        end
+    end
+    return false
+end
+
+local function isTruthyStackableAttr(val)
+    return val == true or (type(val) == "number" and val > 0)
+end
+
+local function hasKillerResonance()
+    local character = LocalPlayer.Character
+    if character and isTruthyStackableAttr(character:GetAttribute("Resonance")) then
+        return true
+    end
+    if type(StatusesModule) == "table" then
+        local current = StatusesModule.CurrentStatuses
+        if type(current) == "table" then
+            if type(current[LocalPlayer]) == "table" and current[LocalPlayer].Resonance ~= nil then
+                return true
+            end
+            if character and type(current[character]) == "table" and current[character].Resonance ~= nil then
+                return true
+            end
+        end
+        local ok, hasStatus = pcall(function()
+            if StatusesModule:PlayerHasStatus(LocalPlayer, "Resonance") ~= nil then
+                return true
+            end
+            if character ~= nil and StatusesModule:PlayerHasStatus(character, "Resonance") ~= nil then
+                return true
+            end
+            return false
+        end)
+        if ok and hasStatus then
+            return true
+        end
+    end
+
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local tempUI = playerGui and playerGui:FindFirstChild("TemporaryUI")
+    local statusEffects = tempUI and tempUI:FindFirstChild("StatusEffects")
+    return statusEffects ~= nil and statusEffects:FindFirstChild("Resonance") ~= nil
+end
+
+local function isKillerStunImmune(character)
+    if not character then
+        return false
+    end
+    if isTruthyStackableAttr(character:GetAttribute("StunnedDisabled"))
+        or isTruthyStackableAttr(character:GetAttribute("Invincible"))
+        or isTruthyStackableAttr(character:GetAttribute("Stunned")) then
+        return true
+    end
+    if type(StatusesModule) == "table" then
+        local current = StatusesModule.CurrentStatuses
+        if type(current) == "table" and type(current[LocalPlayer]) == "table" and current[LocalPlayer].Stunned ~= nil then
+            return true
+        end
+    end
+    local map = workspace:FindFirstChild("Map")
+    local ingame = map and map:FindFirstChild("Ingame")
+    if ingame and ingame:FindFirstChild(character.Name .. "StunProtectionVFX") ~= nil then
+        return true
+    end
+    return false
+end
+
+local function isGuestInParryWindow(guestModel)
+    if guestModel then
+        local ts = killerParryState.GuestBlockSuccessAt[guestModel]
+        return ts ~= nil and (os.clock() - ts) <= 1.45
+    end
+
+    local now = os.clock()
+    for _, ts in pairs(killerParryState.GuestBlockSuccessAt) do
+        if (now - ts) <= 1.45 then
+            return true
+        end
+    end
+    return false
+end
+
+local function isConditionSatisfiedForFamily(family, survivorModel)
+    if isSurvivorFamilyIgnored(family) then
+        return false
+    end
+    if family == "JaneDoe" and not hasKillerResonance() then
+        return false
+    end
+    if family == "Guest1337" and not isGuestInParryWindow(survivorModel) then
+        return false
+    end
+    return true
+end
+
+local function getKillerParryAbility()
+    if not isKiller() then
+        return nil
+    end
+    local character = LocalPlayer.Character
+    return character and KILLER_PARRY_ABILITY[character.Name] or nil
+end
+
+local function isKillerParryReady(character, abilityName)
+    if (os.clock() - killerParryState.LastParryTime) < 1.2 then
+        return false
+    end
+    if isKillerStunImmune(character) or character:GetAttribute("Ragdolling") == true then
+        return false
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+    if abilityName == "RagingPace" then
+        local speedMultipliers = character:FindFirstChild("SpeedMultipliers")
+        if speedMultipliers and speedMultipliers:FindFirstChild("ENRAGED") then
+            return false
+        end
+    end
+    return isAbilityOffCooldown(getAbilityButton(abilityName))
+end
+
+local function isSurvivorStunThreat(survivorRoot, myRoot, dist, isRanged)
+    if not isRanged then
+        return true
+    end
+    if dist <= 16 then
+        return true
+    end
+    local flatToMe = Vector3.new(myRoot.Position.X - survivorRoot.Position.X, 0, myRoot.Position.Z - survivorRoot.Position.Z)
+    local sLook = Vector3.new(survivorRoot.CFrame.LookVector.X, 0, survivorRoot.CFrame.LookVector.Z)
+    if flatToMe.Magnitude < 0.05 or sLook.Magnitude < 0.05 then
+        return true
+    end
+    return sLook.Unit:Dot(flatToMe.Unit) > 0.15
+end
+
+local function tryFireKillerParry(character, abilityName, triggerSignal, sourceLabel)
+    local now = os.clock()
+    local prev = killerParryState.TriggeredSignals[triggerSignal]
+    if prev and (now - prev) < 1.2 then
+        return false
+    end
+    if not isKillerParryReady(character, abilityName) then
+        return false
+    end
+
+    killerParryState.TriggeredSignals[triggerSignal] = now
+    killerParryState.LastParryTime = now
+    killerParryState.ParriesFired += 1
+    killerParryState.LastSourceLabel = sourceLabel
+
+    task.spawn(pcall, originalFireServerConnection, Network, "UseActorAbility", "REMOTE_EVENT", abilityName)
+
+    if (now - killerParryState.LastNotification) >= 1.5 then
+        killerParryState.LastNotification = now
+        runElevated(function()
+            WindUI:Notify({
+                Title = "Killer Auto Parry",
+                Content = "Used " .. abilityName .. " vs " .. sourceLabel,
+                Duration = 1.8,
+                Icon = "shield-alert",
+            })
+        end)
+    end
+
+    return true
+end
+
+local function findParentSurvivorModel(inst)
+    local p = inst.Parent
+    while p and p ~= SurvivorsFolder do
+        if p.Parent == SurvivorsFolder then
+            return p
+        end
+        p = p.Parent
+    end
+    return nil
+end
+
+local function checkKillerParrySound(sound)
+    if not Settings.KillerAutoParry or genv.__ForsakenToolkitGeneration ~= executionGeneration then
+        return
+    end
+    if not sound or not sound:IsA("Sound") or not sound.IsPlaying then
+        return
+    end
+    if sound.TimePosition > 0.35 then
+        return
+    end
+
+    local sourceSurvivor = findParentSurvivorModel(sound)
+    if sourceSurvivor then
+        loadSurvivorStunSignatures(sourceSurvivor.Name)
+    end
+
+    local soundId = normalizeAssetId(sound.SoundId)
+    if (soundId and guestBlockSuccessSoundIds[soundId])
+        or (sourceSurvivor ~= nil and sourceSurvivor.Name == "Guest1337" and sound.Name == "BlockSuccess") then
+        if sourceSurvivor then
+            killerParryState.GuestBlockSuccessAt[sourceSurvivor] = os.clock()
+        end
+        return
+    end
+
+    local abilityName = getKillerParryAbility()
+    if not abilityName then
+        return
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not isKillerParryReady(character, abilityName) then
+        return
+    end
+
+    local info = soundId and survivorStunSoundIds[soundId] or nil
+    if sourceSurvivor and not info then
+        local rule = SURVIVOR_STUN_RULES[sourceSurvivor.Name]
+        if rule and rule.Sounds[sound.Name] then
+            info = { Family = rule.Family, Ranged = rule.Ranged }
+        end
+    end
+
+    if not info or not isConditionSatisfiedForFamily(info.Family, sourceSurvivor) then
+        return
+    end
+
+    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+    local maxRange = if info.Ranged then math.max(baseRange, 75) else baseRange
+    local maxVert = if info.Ranged then 25 else 10
+
+    local sourcePos = nil
+    local resolvedSurvivor = sourceSurvivor
+    if sourceSurvivor then
+        local sRoot = sourceSurvivor:FindFirstChild("HumanoidRootPart")
+        if not sRoot or not sRoot:IsA("BasePart") then
+            return
+        end
+        local dist = (sRoot.Position - myRoot.Position).Magnitude
+        if dist > maxRange or math.abs(sRoot.Position.Y - myRoot.Position.Y) > maxVert then
+            return
+        end
+        if not isSurvivorStunThreat(sRoot, myRoot, dist, info.Ranged) then
+            return
+        end
+        sourcePos = sRoot.Position
+    else
+        -- Always resolve back to an actual survivor's HumanoidRootPart so a positional
+        -- sound part clipping near a 0.2-stud wall can never bypass wall line-of-sight.
+        local soundPos = if sound.Parent and sound.Parent:IsA("BasePart") then sound.Parent.Position else nil
+        local bestScore = math.huge
+        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+            loadSurvivorStunSignatures(surv.Name)
+            local rule = SURVIVOR_STUN_RULES[surv.Name]
+            if rule and rule.Family == info.Family and isConditionSatisfiedForFamily(info.Family, surv) then
+                local sRoot = surv:FindFirstChild("HumanoidRootPart")
+                if sRoot and sRoot:IsA("BasePart") then
+                    local distToKiller = (sRoot.Position - myRoot.Position).Magnitude
+                    local distToSound = if soundPos then (sRoot.Position - soundPos).Magnitude else 0
+                    if distToKiller <= maxRange
+                        and math.abs(sRoot.Position.Y - myRoot.Position.Y) <= maxVert
+                        and (not soundPos or distToSound <= 14)
+                        and isSurvivorStunThreat(sRoot, myRoot, distToKiller, info.Ranged)
+                        and hasLineOfSight(sRoot.Position, myRoot.Position) then
+                        local score = if soundPos then distToSound else distToKiller
+                        if score < bestScore then
+                            bestScore = score
+                            sourcePos = sRoot.Position
+                            resolvedSurvivor = surv
+                        end
+                    end
+                end
+            end
+        end
+        if not sourcePos then
+            return
+        end
+    end
+
+    if not hasLineOfSight(sourcePos, myRoot.Position) then
+        return
+    end
+
+    tryFireKillerParry(character, abilityName, sound, (resolvedSurvivor and resolvedSurvivor.Name or info.Family) .. " (sound)")
+end
+
+local function wireKillerParrySound(inst)
+    if not inst or not inst:IsA("Sound") or inst:GetAttribute("__FT_StunSoundGen") == executionGeneration then
+        return
+    end
+    inst:SetAttribute("__FT_StunSoundGen", executionGeneration)
+
+    ToolkitState.connect(inst.Played, function()
+        checkKillerParrySound(inst)
+    end)
+    ToolkitState.connect(inst:GetPropertyChangedSignal("IsPlaying"), function()
+        if inst.IsPlaying then
+            checkKillerParrySound(inst)
+        end
+    end)
+    if inst.IsPlaying then
+        checkKillerParrySound(inst)
+    end
+end
+
+local function preloadActiveSurvivors()
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        loadSurvivorStunSignatures(surv.Name)
+    end
+end
+
+preloadActiveSurvivors()
+ToolkitState.connect(SurvivorsFolder.ChildAdded, function(child)
+    loadSurvivorStunSignatures(child.Name)
+end)
+ToolkitState.connect(SurvivorsFolder.ChildRemoved, function(child)
+    killerParryState.GuestBlockSuccessAt[child] = nil
+end)
+
+for _, desc in ipairs(SurvivorsFolder:GetDescendants()) do
+    if desc:IsA("Sound") then
+        wireKillerParrySound(desc)
+    end
+end
+ToolkitState.connect(SurvivorsFolder.DescendantAdded, wireKillerParrySound)
+
+local workspaceSoundsFolder = workspace:FindFirstChild("Sounds")
+if workspaceSoundsFolder then
+    for _, desc in ipairs(workspaceSoundsFolder:GetDescendants()) do
+        if desc:IsA("Sound") then
+            wireKillerParrySound(desc)
+        end
+    end
+    ToolkitState.connect(workspaceSoundsFolder.DescendantAdded, wireKillerParrySound)
+end
+
+ToolkitState.connect(RunService.Heartbeat, function()
+    if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+        return
+    end
+    if not Settings.KillerAutoParry then
+        return
+    end
+
+    local abilityName = getKillerParryAbility()
+    if not abilityName then
+        return
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not isKillerParryReady(character, abilityName) then
+        return
+    end
+
+    local now = os.clock()
+    if (now - killerParryState.LastPrune) >= 2.0 then
+        killerParryState.LastPrune = now
+        for sig, ts in pairs(killerParryState.TriggeredSignals) do
+            if (now - ts) > 1.5 then
+                killerParryState.TriggeredSignals[sig] = nil
+            end
+        end
+        for guest, ts in pairs(killerParryState.GuestBlockSuccessAt) do
+            if (now - ts) > 2.0 or guest.Parent ~= SurvivorsFolder then
+                killerParryState.GuestBlockSuccessAt[guest] = nil
+            end
+        end
+    end
+
+    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+    for _, survivor in ipairs(SurvivorsFolder:GetChildren()) do
+        loadSurvivorStunSignatures(survivor.Name)
+        local rule = SURVIVOR_STUN_RULES[survivor.Name]
+        local sRoot = survivor:FindFirstChild("HumanoidRootPart")
+        if sRoot and sRoot:IsA("BasePart") and (not rule or not isSurvivorFamilyIgnored(rule.Family)) then
+            local canParry = not rule or isConditionSatisfiedForFamily(rule.Family, survivor)
+            if canParry then
+                local isRanged = rule and rule.Ranged or false
+                local maxRange = if isRanged then math.max(baseRange, 75) else baseRange
+                local maxVert = if isRanged then 25 else 10
+                local dist = (sRoot.Position - myRoot.Position).Magnitude
+
+                if dist <= maxRange
+                    and math.abs(sRoot.Position.Y - myRoot.Position.Y) <= maxVert
+                    and isSurvivorStunThreat(sRoot, myRoot, dist, isRanged)
+                    and hasLineOfSight(sRoot.Position, myRoot.Position) then
+                    local fired = false
+                    local humanoid = survivor:FindFirstChildOfClass("Humanoid")
+                    local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+                    if animator then
+                        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                            if track.IsPlaying then
+                                local anim = track.Animation
+                                local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+                                local entry = animId and survivorStunAnimIds[animId] or nil
+                                local entryFamily = (entry and entry.Family) or (rule and rule.Family)
+                                if entryFamily and isConditionSatisfiedForFamily(entryFamily, survivor) then
+                                    local trackName = (anim and anim.Name ~= "" and anim.Name) or track.Name
+                                    local maxAnimTime = (entry and entry.MaxAnimTime) or (rule and rule.MaxAnimTime) or 0.55
+
+                                    if track.TimePosition <= maxAnimTime then
+                                        local matchesAnim = entry ~= nil
+                                            or (rule ~= nil and type(trackName) == "string" and rule.Anims[trackName] == true)
+                                        if matchesAnim and tryFireKillerParry(character, abilityName, track, survivor.Name .. " (anim)") then
+                                            fired = true
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+
+                    if fired then
+                        break
+                    end
+
+                    for _, desc in ipairs(survivor:GetDescendants()) do
+                        if desc:IsA("Sound") and desc.IsPlaying and desc.TimePosition <= 0.35 then
+                            local soundId = normalizeAssetId(desc.SoundId)
+                            if (soundId and guestBlockSuccessSoundIds[soundId])
+                                or (survivor.Name == "Guest1337" and desc.Name == "BlockSuccess") then
+                                killerParryState.GuestBlockSuccessAt[survivor] = now
+                            else
+                                local sInfo = soundId and survivorStunSoundIds[soundId] or nil
+                                local sFamily = (sInfo and sInfo.Family) or (rule and rule.Family)
+                                local matchesSound = sInfo ~= nil
+                                    or (rule ~= nil and rule.Sounds[desc.Name] == true)
+                                if matchesSound
+                                    and sFamily
+                                    and isConditionSatisfiedForFamily(sFamily, survivor)
+                                    and tryFireKillerParry(character, abilityName, desc, survivor.Name .. " (sound)") then
+                                    fired = true
+                                    break
+                                end
+                            end
+                        end
+                    end
+
+                    if fired then
+                        break
+                    end
+                end
+            end
+        end
+    end
+end)
+
 local function setDescription(element, key, text)
     if element[key] ~= text then
         local ok = runElevated(function()
@@ -1564,18 +2534,16 @@ local function updateGUIKeybind()
 
     currentGUIKeybind = selectedKey
     Settings.GUIKeybind = selectedKey
+    saveSettingsToDisk(false)
     runElevated(function()
         Window:SetToggleKey(keyCode)
-        InstructionsParagraph:SetDesc(
-            "Anti Block works as a killer. Legacy Two Time only changes your own local appearance. "
-                .. selectedKey
-                .. " shows or hides this window."
-        )
+        InstructionsParagraph:SetDesc(formatConfigGuideText(selectedKey))
     end)
 end
 
 ToolkitState.connect(LocalPlayer.CharacterAdded, function()
     resetFollowTrace()
+    resetKillerParryState()
     restoreLegacyAppearance()
 end)
 
@@ -1599,6 +2567,37 @@ task.spawn(function()
             antiText = "Waiting for a killer round."
         end
         setDescription(AntiBlockToggle, "__description", antiText)
+
+        local killerParryText
+        if not Settings.KillerAutoParry then
+            killerParryText = "Disabled. Survivor stuns will hit normally."
+        elseif isKiller() then
+            local parryAbility = getKillerParryAbility()
+            if parryAbility then
+                local immuneNote = if isKillerStunImmune(LocalPlayer.Character) then ", stun immune" else ""
+                local resNote = if hasKillerResonance() then ", Resonance" else ""
+                killerParryText = string.format(
+                    "Active as %s -> %s (range %d%s%s). Parried: %d.",
+                    LocalPlayer.Character.Name,
+                    parryAbility,
+                    Settings.KillerAutoParryRange,
+                    immuneNote,
+                    resNote,
+                    killerParryState.ParriesFired
+                )
+            else
+                killerParryText = string.format(
+                    "Active as %s, which has no RagingPace / 404Error stun-parry ability.",
+                    LocalPlayer.Character.Name
+                )
+            end
+        else
+            killerParryText = string.format(
+                "Waiting for Slasher or JohnDoe killer round (anim + sound detection). Parried: %d.",
+                killerParryState.ParriesFired
+            )
+        end
+        setDescription(KillerAutoParryToggle, "__description", killerParryText)
 
         local legacyText
         if not Settings.LegacyTwoTime then
@@ -1669,6 +2668,8 @@ task.spawn(function()
 
         genv.__ForsakenToolkitStats = {
             BlockedAttacks = blockedAttacks,
+            KillerAutoParriesFired = killerParryState.ParriesFired,
+            LastKillerParrySource = killerParryState.LastSourceLabel,
             CloneSandbagPolls = cloneSandbagPolls,
             LastCloneTargetKiller = lastCloneTargetKiller,
             CloneNavMode = clonePathState.Mode,
@@ -1681,6 +2682,7 @@ end)
 
 ToolkitState.onCleanup(function()
     resetClonePathState(nil)
+    resetKillerParryState()
     restoreLegacyAppearance()
     runElevated(function()
         Window:Destroy()
@@ -1689,7 +2691,10 @@ end)
 
 WindUI:Notify({
     Title = "Forsaken Toolkit",
-    Content = "Loaded. Press " .. currentGUIKeybind .. " to show or hide the menu.",
+    Content = (if loadedFromDisk then "Auto-loaded saved config. " else "Loaded. ")
+        .. "Press "
+        .. currentGUIKeybind
+        .. " to show or hide the menu.",
     Duration = 4,
     Icon = "check",
 })
