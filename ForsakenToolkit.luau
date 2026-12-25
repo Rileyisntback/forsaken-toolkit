@@ -1,24 +1,19 @@
 local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
-local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
-local WindUI = loadstring(game:HttpGet("https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"))()
+local ObsidianRepo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
+local Library = loadstring(game:HttpGet(ObsidianRepo .. "Library.lua"))()
+local Options = Library.Options
+local Toggles = Library.Toggles
 
 local CONFIG_FOLDER = "ForsakenToolkit"
 local CONFIG_PATH = CONFIG_FOLDER .. "/config.json"
 
-local VALID_CLONE_MODES = {
-    ["Direct Ram"] = true,
-    ["In Front"] = true,
-    ["Between Us"] = true,
-    ["Strafe Block"] = true,
-    ["Follow Me"] = true,
-}
-
+local IGNORE_SURVIVOR_OPTIONS = { "Shedletsky", "Guest", "Jane Doe", "Two Time", "Chance" }
 local VALID_IGNORE_LABELS = {
     Shedletsky = true,
     Guest = true,
@@ -26,6 +21,202 @@ local VALID_IGNORE_LABELS = {
     ["Two Time"] = true,
     Chance = true,
 }
+
+local GASHING_WOUND_TARGET_OPTIONS = { "Two Time", "Guest", "Veeronica" }
+local DEFAULT_GASHING_WOUND_PROFILES = {
+    ["Two Time"] = {
+        Enabled = true,
+        StandingRange = 12,
+        CrouchRange = 28,
+        TurnSpeed = 80,
+    },
+    Guest = {
+        Enabled = true,
+        MinChargeRange = 18,
+        ChargeRange = 24,
+        TurnSpeed = 80,
+    },
+    Veeronica = {
+        Enabled = true,
+        BumpRange = 8,
+        SmartLead = false,
+        AntiBump = true,
+        KnockbackKeep = 27,
+        TeleportToTarget = false,
+        TurnSpeed = 86,
+    },
+}
+
+local function cloneDefaultGashingWoundProfile(name)
+    local def = DEFAULT_GASHING_WOUND_PROFILES[name]
+    local out = {
+        Enabled = if def then def.Enabled == true else true,
+        TurnSpeed = if def then def.TurnSpeed else 80,
+    }
+    if name == "Two Time" then
+        out.StandingRange = if def then def.StandingRange else 12
+        out.CrouchRange = if def then def.CrouchRange else 28
+    elseif name == "Guest" then
+        out.MinChargeRange = if def then def.MinChargeRange else 18
+        out.ChargeRange = if def then def.ChargeRange else 24
+    elseif name == "Veeronica" then
+        out.BumpRange = if def then def.BumpRange else 8
+        out.SmartLead = if def then def.SmartLead == true else false
+        out.AntiBump = if def then def.AntiBump ~= false else true
+        out.KnockbackKeep = if def then def.KnockbackKeep else 27
+        out.TeleportToTarget = if def then def.TeleportToTarget == true else false
+    end
+    return out
+end
+
+local function sanitizeGashingWoundProfiles(rawProfiles, legacyFlat)
+    local out = {}
+    for _, name in ipairs(GASHING_WOUND_TARGET_OPTIONS) do
+        local prof = cloneDefaultGashingWoundProfile(name)
+        local src = if type(rawProfiles) == "table" and type(rawProfiles[name]) == "table"
+            then rawProfiles[name]
+            else nil
+        if src then
+            if type(src.Enabled) == "boolean" then
+                prof.Enabled = src.Enabled
+            end
+            if tonumber(src.TurnSpeed) ~= nil then
+                prof.TurnSpeed = math.clamp(math.round(tonumber(src.TurnSpeed) :: number), 1, 100)
+            end
+            if name == "Two Time" then
+                if tonumber(src.StandingRange) ~= nil then
+                    prof.StandingRange = math.clamp(math.round(tonumber(src.StandingRange) :: number), 4, 30)
+                end
+                if tonumber(src.CrouchRange) ~= nil then
+                    prof.CrouchRange = math.clamp(math.round(tonumber(src.CrouchRange) :: number), 10, 35)
+                end
+            elseif name == "Guest" then
+                if tonumber(src.MinChargeRange) ~= nil then
+                    prof.MinChargeRange = math.clamp(math.round(tonumber(src.MinChargeRange) :: number), 0, 30)
+                end
+                if tonumber(src.ChargeRange) ~= nil then
+                    prof.ChargeRange = math.clamp(math.round(tonumber(src.ChargeRange) :: number), 6, 45)
+                end
+            elseif name == "Veeronica" then
+                if tonumber(src.BumpRange) ~= nil then
+                    prof.BumpRange = math.clamp(math.round(tonumber(src.BumpRange) :: number), 6, 35)
+                end
+                if type(src.SmartLead) == "boolean" then
+                    prof.SmartLead = src.SmartLead
+                end
+                if type(src.AntiBump) == "boolean" then
+                    prof.AntiBump = src.AntiBump
+                end
+                if tonumber(src.KnockbackKeep) ~= nil then
+                    prof.KnockbackKeep = math.clamp(math.round(tonumber(src.KnockbackKeep) :: number), 0, 100)
+                end
+                if type(src.TeleportToTarget) == "boolean" then
+                    prof.TeleportToTarget = src.TeleportToTarget
+                end
+            end
+        elseif name == "Two Time" and type(legacyFlat) == "table" then
+            if tonumber(legacyFlat.GashingWoundRange) ~= nil then
+                prof.StandingRange = math.clamp(math.round(tonumber(legacyFlat.GashingWoundRange) :: number), 4, 30)
+            end
+            if tonumber(legacyFlat.GashingWoundCrouchRange) ~= nil then
+                prof.CrouchRange = math.clamp(math.round(tonumber(legacyFlat.GashingWoundCrouchRange) :: number), 10, 35)
+            end
+            if tonumber(legacyFlat.GashingWoundTurnSpeed) ~= nil then
+                prof.TurnSpeed = math.clamp(math.round(tonumber(legacyFlat.GashingWoundTurnSpeed) :: number), 1, 100)
+            end
+        end
+        out[name] = prof
+    end
+    return out
+end
+
+local SURVIVOR_PARRY_OPTIONS = { "Jane Doe", "Shedletsky", "Chance" }
+local DEFAULT_SURVIVOR_PARRY_PROFILES = {
+    ["Jane Doe"] = {
+        Enabled = true,
+        MaxDistance = 27,
+        AutoFace = true,
+        TurnSpeed = 70,
+        RequireResonance = false,
+    },
+    Shedletsky = {
+        Enabled = true,
+        MaxDistance = 22,
+        AutoFace = true,
+        TurnSpeed = 80,
+    },
+    Chance = {
+        Enabled = true,
+        MaxDistance = 90,
+        AutoFace = true,
+        TurnSpeed = 60,
+        MinCharges = 1,
+    },
+}
+
+local function cloneDefaultSurvivorProfile(name)
+    local def = DEFAULT_SURVIVOR_PARRY_PROFILES[name]
+    local out = {
+        Enabled = if def then def.Enabled == true else true,
+        MaxDistance = if def then def.MaxDistance else 22,
+        AutoFace = if def then def.AutoFace == true else true,
+        TurnSpeed = if def then def.TurnSpeed else 70,
+    }
+    if name == "Jane Doe" then
+        out.RequireResonance = if def then def.RequireResonance == true else false
+    elseif name == "Chance" then
+        out.MinCharges = if def then def.MinCharges else 1
+    end
+    return out
+end
+
+local function sanitizeSurvivorParryProfiles(rawProfiles, legacyFlat)
+    local out = {}
+    for _, name in ipairs(SURVIVOR_PARRY_OPTIONS) do
+        local prof = cloneDefaultSurvivorProfile(name)
+        local src = if type(rawProfiles) == "table" and type(rawProfiles[name]) == "table"
+            then rawProfiles[name]
+            else nil
+        if src then
+            if type(src.Enabled) == "boolean" then
+                prof.Enabled = src.Enabled
+            end
+            if tonumber(src.MaxDistance) ~= nil then
+                local maxCap = if name == "Chance" then 90 else 40
+                prof.MaxDistance = math.clamp(math.round(tonumber(src.MaxDistance) :: number), 10, maxCap)
+            end
+            if type(src.AutoFace) == "boolean" then
+                prof.AutoFace = src.AutoFace
+            end
+            if tonumber(src.TurnSpeed) ~= nil then
+                prof.TurnSpeed = math.clamp(math.round(tonumber(src.TurnSpeed) :: number), 1, 100)
+            end
+            if name == "Jane Doe" and type(src.RequireResonance) == "boolean" then
+                prof.RequireResonance = src.RequireResonance
+            elseif name == "Chance" and tonumber(src.MinCharges) ~= nil then
+                prof.MinCharges = math.clamp(math.round(tonumber(src.MinCharges) :: number), 1, 3)
+            end
+        elseif name == "Jane Doe" and type(legacyFlat) == "table" then
+            if type(legacyFlat.EntanglementParry) == "boolean" then
+                prof.Enabled = legacyFlat.EntanglementParry
+            end
+            if tonumber(legacyFlat.EntanglementParryRange) ~= nil then
+                prof.MaxDistance = math.clamp(math.round(tonumber(legacyFlat.EntanglementParryRange) :: number), 10, 40)
+            end
+            if type(legacyFlat.EntanglementAutoFace) == "boolean" then
+                prof.AutoFace = legacyFlat.EntanglementAutoFace
+            end
+            if tonumber(legacyFlat.EntanglementTurnSpeed) ~= nil then
+                prof.TurnSpeed = math.clamp(math.round(tonumber(legacyFlat.EntanglementTurnSpeed) :: number), 1, 100)
+            end
+            if type(legacyFlat.EntanglementRequireResonance) == "boolean" then
+                prof.RequireResonance = legacyFlat.EntanglementRequireResonance
+            end
+        end
+        out[name] = prof
+    end
+    return out
+end
 
 local envGlobals = getfenv() :: any
 local fnWriteFile = envGlobals.writefile
@@ -43,13 +234,19 @@ local function sanitizeIgnoreList(rawList)
         return out
     end
     local seen = {}
-    for _, item in ipairs(rawList) do
-        local label = if type(item) == "table" then item.Title else item
+    for k, v in pairs(rawList) do
+        local label = nil
+        if type(k) == "number" then
+            label = if type(v) == "table" then v.Title else v
+        elseif type(k) == "string" and v == true then
+            label = k
+        end
         if type(label) == "string" and VALID_IGNORE_LABELS[label] and not seen[label] then
             seen[label] = true
             table.insert(out, label)
         end
     end
+    table.sort(out)
     return out
 end
 
@@ -61,6 +258,40 @@ local function isValidKeybindName(name)
         return Enum.KeyCode[name]
     end)
     return ok and typeof(keyCode) == "EnumItem"
+end
+
+local gwHud = {
+    Update = function() end,
+    Destroy = function() end,
+}
+
+function gwHud.isValidKeyPicker(value)
+    if type(value) ~= "string" or value == "" then
+        return false
+    end
+    if value == "None" or value == "MB1" or value == "MB2" or value == "MB3" then
+        return true
+    end
+    return isValidKeybindName(value)
+end
+
+function gwHud.sanitizePos(pos)
+    if type(pos) ~= "table" then
+        return nil
+    end
+    local xScale = tonumber(pos.XScale)
+    local xOffset = tonumber(pos.XOffset)
+    local yScale = tonumber(pos.YScale)
+    local yOffset = tonumber(pos.YOffset)
+    if not xScale or not xOffset or not yScale or not yOffset then
+        return nil
+    end
+    return {
+        XScale = math.clamp(xScale, 0, 1),
+        XOffset = math.round(xOffset),
+        YScale = math.clamp(yScale, 0, 1),
+        YOffset = math.round(yOffset),
+    }
 end
 
 local function readSavedConfigFromDisk()
@@ -93,13 +324,18 @@ if type(Settings) ~= "table" then
         AntiBlock = true,
         AntiBlockRange = 14,
         KillerAutoParry = true,
-        KillerAutoParryRange = 18,
+        KillerAutoParryRange = 17,
         KillerAutoParryIgnore = {},
+        GashingWoundParry = true,
+        SelectedGashingWoundTarget = "Two Time",
+        GashingWoundProfiles = sanitizeGashingWoundProfiles(nil, nil),
+        GashingWoundKeybind = "None",
+        GashingWoundHudPos = nil,
+        SurvivorParryEnabled = true,
+        SelectedParrySurvivor = "Jane Doe",
+        SurvivorParryProfiles = sanitizeSurvivorParryProfiles(nil, nil),
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
-        CloneSandbag = true,
-        CloneSandbagMode = "Direct Ram",
-        CloneSandbagLead = 2,
-        GUIKeybind = "P",
+        GUIKeybind = "RightControl",
     }
 
     local saved = readSavedConfigFromDisk()
@@ -120,17 +356,31 @@ if type(Settings) ~= "table" then
         if type(saved.KillerAutoParryIgnore) == "table" then
             Settings.KillerAutoParryIgnore = sanitizeIgnoreList(saved.KillerAutoParryIgnore)
         end
+        if type(saved.GashingWoundParry) == "boolean" then
+            Settings.GashingWoundParry = saved.GashingWoundParry
+        end
+        if type(saved.SelectedGashingWoundTarget) == "string" and DEFAULT_GASHING_WOUND_PROFILES[saved.SelectedGashingWoundTarget] then
+            Settings.SelectedGashingWoundTarget = saved.SelectedGashingWoundTarget
+        end
+        Settings.GashingWoundProfiles = sanitizeGashingWoundProfiles(saved.GashingWoundProfiles, saved)
+        if gwHud.isValidKeyPicker(saved.GashingWoundKeybind) then
+            Settings.GashingWoundKeybind = saved.GashingWoundKeybind
+        end
+        local savedHudPos = gwHud.sanitizePos(saved.GashingWoundHudPos)
+        if savedHudPos then
+            Settings.GashingWoundHudPos = savedHudPos
+        end
+        if type(saved.SurvivorParryEnabled) == "boolean" then
+            Settings.SurvivorParryEnabled = saved.SurvivorParryEnabled
+        elseif type(saved.EntanglementParry) == "boolean" then
+            Settings.SurvivorParryEnabled = saved.EntanglementParry
+        end
+        if type(saved.SelectedParrySurvivor) == "string" and DEFAULT_SURVIVOR_PARRY_PROFILES[saved.SelectedParrySurvivor] then
+            Settings.SelectedParrySurvivor = saved.SelectedParrySurvivor
+        end
+        Settings.SurvivorParryProfiles = sanitizeSurvivorParryProfiles(saved.SurvivorParryProfiles, saved)
         if type(saved.LegacyTwoTime) == "boolean" then
             Settings.LegacyTwoTime = saved.LegacyTwoTime
-        end
-        if type(saved.CloneSandbag) == "boolean" then
-            Settings.CloneSandbag = saved.CloneSandbag
-        end
-        if type(saved.CloneSandbagMode) == "string" and VALID_CLONE_MODES[saved.CloneSandbagMode] then
-            Settings.CloneSandbagMode = saved.CloneSandbagMode
-        end
-        if tonumber(saved.CloneSandbagLead) ~= nil then
-            Settings.CloneSandbagLead = math.clamp(tonumber(saved.CloneSandbagLead) :: number, 0, 8)
         end
         if isValidKeybindName(saved.GUIKeybind) then
             Settings.GUIKeybind = saved.GUIKeybind
@@ -140,19 +390,36 @@ if type(Settings) ~= "table" then
     genv.__ForsakenToolkitSettings = Settings
 end
 Settings.AntiBlockRange = math.clamp(tonumber(Settings.AntiBlockRange) or 14, 6, 20)
-Settings.GUIKeybind = if isValidKeybindName(Settings.GUIKeybind) then Settings.GUIKeybind else "P"
+Settings.GUIKeybind = if isValidKeybindName(Settings.GUIKeybind) then Settings.GUIKeybind else "RightControl"
 if Settings.KillerAutoParry == nil then
     Settings.KillerAutoParry = true
 end
-Settings.KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+Settings.KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 17, 8, 35)
 Settings.KillerAutoParryIgnore = sanitizeIgnoreList(Settings.KillerAutoParryIgnore)
-if Settings.CloneSandbag == nil then
-    Settings.CloneSandbag = true
+if Settings.GashingWoundParry == nil then
+    Settings.GashingWoundParry = true
 end
-Settings.CloneSandbagMode = if type(Settings.CloneSandbagMode) == "string" and VALID_CLONE_MODES[Settings.CloneSandbagMode]
-    then Settings.CloneSandbagMode
-    else "Direct Ram"
-Settings.CloneSandbagLead = math.clamp(tonumber(Settings.CloneSandbagLead) or 2, 0, 8)
+if type(Settings.SelectedGashingWoundTarget) ~= "string" or not DEFAULT_GASHING_WOUND_PROFILES[Settings.SelectedGashingWoundTarget] then
+    Settings.SelectedGashingWoundTarget = "Two Time"
+end
+Settings.GashingWoundProfiles = sanitizeGashingWoundProfiles(Settings.GashingWoundProfiles, Settings)
+if not gwHud.isValidKeyPicker(Settings.GashingWoundKeybind) then
+    Settings.GashingWoundKeybind = "None"
+end
+Settings.GashingWoundHudPos = gwHud.sanitizePos(Settings.GashingWoundHudPos)
+Settings.GashingWoundRange = nil
+Settings.GashingWoundCrouchRange = nil
+Settings.GashingWoundTurnSpeed = nil
+if Settings.SurvivorParryEnabled == nil then
+    Settings.SurvivorParryEnabled = if type(Settings.EntanglementParry) == "boolean" then Settings.EntanglementParry else true
+end
+if type(Settings.SelectedParrySurvivor) ~= "string" or not DEFAULT_SURVIVOR_PARRY_PROFILES[Settings.SelectedParrySurvivor] then
+    Settings.SelectedParrySurvivor = "Jane Doe"
+end
+Settings.SurvivorParryProfiles = sanitizeSurvivorParryProfiles(Settings.SurvivorParryProfiles, Settings)
+Settings.CloneSandbag = nil
+Settings.CloneSandbagMode = nil
+Settings.CloneSandbagLead = nil
 Settings.ServerPushAssist = nil
 Settings.GuestChargeAim = nil
 Settings.VeeBumperAssist = nil
@@ -160,6 +427,11 @@ Settings.PushBlock = nil
 Settings.AutoParry = nil
 Settings.AutoParryPunch = nil
 Settings.AutoParryRange = nil
+Settings.EntanglementParry = nil
+Settings.EntanglementParryRange = nil
+Settings.EntanglementRequireResonance = nil
+Settings.EntanglementAutoFace = nil
+Settings.EntanglementTurnSpeed = nil
 
 local lastSavedConfigJson = nil
 
@@ -168,12 +440,17 @@ local function buildConfigSnapshot()
         AntiBlock = Settings.AntiBlock == true,
         AntiBlockRange = math.clamp(tonumber(Settings.AntiBlockRange) or 14, 6, 20),
         KillerAutoParry = Settings.KillerAutoParry == true,
-        KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35),
+        KillerAutoParryRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 17, 8, 35),
         KillerAutoParryIgnore = sanitizeIgnoreList(Settings.KillerAutoParryIgnore),
+        GashingWoundParry = Settings.GashingWoundParry == true,
+        SelectedGashingWoundTarget = Settings.SelectedGashingWoundTarget,
+        GashingWoundProfiles = sanitizeGashingWoundProfiles(Settings.GashingWoundProfiles, nil),
+        GashingWoundKeybind = if gwHud.isValidKeyPicker(Settings.GashingWoundKeybind) then Settings.GashingWoundKeybind else "None",
+        GashingWoundHudPos = gwHud.sanitizePos(Settings.GashingWoundHudPos),
+        SurvivorParryEnabled = Settings.SurvivorParryEnabled == true,
+        SelectedParrySurvivor = Settings.SelectedParrySurvivor,
+        SurvivorParryProfiles = sanitizeSurvivorParryProfiles(Settings.SurvivorParryProfiles, nil),
         LegacyTwoTime = Settings.LegacyTwoTime == true,
-        CloneSandbag = Settings.CloneSandbag == true,
-        CloneSandbagMode = Settings.CloneSandbagMode,
-        CloneSandbagLead = math.clamp(tonumber(Settings.CloneSandbagLead) or 2, 0, 8),
         GUIKeybind = Settings.GUIKeybind,
     }
 end
@@ -305,175 +582,846 @@ pcall(function()
     initialToggleKey = Enum.KeyCode[currentGUIKeybind] or initialToggleKey
 end)
 
-local Window = WindUI:CreateWindow({
+Library.ForceCheckbox = false
+Library.ShowToggleFrameInKeybinds = true
+
+local Window = Library:CreateWindow({
     Title = "Forsaken Toolkit",
-    Icon = "shield",
-    Author = "Killers • Sandbagging • Skins • Config",
-    Size = UDim2.fromOffset(650, 440),
-    MinSize = Vector2.new(560, 350),
-    Theme = "Dark",
-    SideBarWidth = 180,
-    ToggleKey = initialToggleKey,
-    IgnoreAlerts = true,
+    Footer = "Killers • Survivors • Skins • Config",
+    NotifySide = "Right",
+    ShowCustomCursor = false,
+    Center = true,
+    AutoShow = true,
+    Resizable = true,
+    ToggleKeybind = initialToggleKey,
 })
 
-local KillersTab = Window:Tab({
-    Title = "Killers",
-    Icon = "swords",
-})
+local function notify(title, description, duration)
+    runElevated(function()
+        if not Library.Unloaded then
+            Library:Notify({
+                Title = title,
+                Description = description,
+                Time = duration or 2.2,
+            })
+        end
+    end)
+end
 
-local SandbagTab = Window:Tab({
-    Title = "Sandbagging",
-    Icon = "users",
-})
+local function setElementVisible(element, visible)
+    if not element then
+        return
+    end
+    runElevated(function()
+        if type(element.SetVisible) == "function" then
+            element:SetVisible(visible)
+        end
+    end)
+end
 
-local SkinsTab = Window:Tab({
-    Title = "Skins",
-    Icon = "user-round",
-})
+local Tabs = {
+    Killers = Window:AddTab("Killers", "swords"),
+    Survivors = Window:AddTab("Survivors", "shield"),
+    Skins = Window:AddTab("Skins", "user"),
+    Recommendations = Window:AddTab("Recommendations", "star"),
+    Config = Window:AddTab("Config", "settings"),
+}
 
-local ConfigTab = Window:Tab({
-    Title = "Config",
-    Icon = "settings",
-})
+-- Killers Tab: Left = Anti Block, Right = Killer Auto Parry
+local AntiBlockGroup = Tabs.Killers:AddLeftGroupbox("Anti Block", "shield-ban")
 
-local AntiBlockToggle = KillersTab:Toggle({
-    Title = "Anti Block",
-    Desc = "Cancels your M1 before it is sent when a nearby Guest is blocking.",
-    Icon = "shield-ban",
-    Value = Settings.AntiBlock,
+AntiBlockGroup:AddToggle("AntiBlockToggle", {
+    Text = "Anti Block",
+    Tooltip = "Cancels your M1 before it is sent when a nearby Guest is blocking.",
+    Default = Settings.AntiBlock,
     Callback = function(value)
         Settings.AntiBlock = value
         saveSettingsToDisk(false)
     end,
 })
 
-KillersTab:Slider({
-    Title = "Anti Block Range",
-    Desc = "Maximum Guest distance in studs. The Guest must also be in front of you.",
-    Value = {
-        Min = 6,
-        Max = 20,
-        Default = Settings.AntiBlockRange,
-    },
-    Step = 1,
+AntiBlockGroup:AddSlider("AntiBlockRangeSlider", {
+    Text = "Anti Block Range",
+    Tooltip = "Maximum Guest distance in studs. The Guest must also be in front of you.",
+    Default = Settings.AntiBlockRange,
+    Min = 6,
+    Max = 20,
+    Rounding = 0,
+    Suffix = " studs",
     Callback = function(value)
-        Settings.AntiBlockRange = value
+        Settings.AntiBlockRange = math.clamp(math.round(value), 6, 20)
         saveSettingsToDisk(false)
     end,
 })
 
-local KillerAutoParryToggle = KillersTab:Toggle({
-    Title = "Killer Auto Parry (Raging Pace / 404)",
-    Desc = "Uses RagingPace (Slasher) or 404Error (JohnDoe) on nearby survivor stun animations or sounds.",
-    Icon = "shield-alert",
-    Value = Settings.KillerAutoParry,
+AntiBlockGroup:AddDivider()
+local AntiBlockStatusLabel = AntiBlockGroup:AddLabel("Initializing Anti Block...", true)
+
+local GashingWoundGroup = Tabs.Killers:AddLeftGroupbox("Slasher Gashing Wound Parry", "swords")
+
+do
+    local gwParryToggle = GashingWoundGroup:AddToggle("GashingWoundParryToggle", {
+        Text = "Master Enable",
+        Tooltip = "Master toggle for Slasher Gashing Wound parries. Click the bind chip to set a keybind.",
+        Default = Settings.GashingWoundParry,
+        Callback = function(value)
+            Settings.GashingWoundParry = value
+            gwHud.Update()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    gwParryToggle:AddKeyPicker("GashingWoundKeybind", {
+        Default = Settings.GashingWoundKeybind,
+        SyncToggleState = true,
+        Mode = "Toggle",
+        NoUI = true,
+        Text = "Gashing Wound Parry",
+        ChangedCallback = function(newKey)
+            local keyStr = "None"
+            if Options and Options.GashingWoundKeybind and gwHud.isValidKeyPicker(Options.GashingWoundKeybind.Value) then
+                keyStr = Options.GashingWoundKeybind.Value
+            elseif typeof(newKey) == "EnumItem" then
+                if newKey.EnumType == Enum.KeyCode then
+                    keyStr = newKey.Name
+                elseif newKey == Enum.UserInputType.MouseButton1 then
+                    keyStr = "MB1"
+                elseif newKey == Enum.UserInputType.MouseButton2 then
+                    keyStr = "MB2"
+                elseif newKey == Enum.UserInputType.MouseButton3 then
+                    keyStr = "MB3"
+                end
+            end
+            Settings.GashingWoundKeybind = keyStr
+            gwHud.Update()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    -- Sync Obsidian KeyPicker.Toggled with the loaded toggle state on startup
+    gwParryToggle:SetValue(Settings.GashingWoundParry == true)
+end
+
+local isSyncingGWEditor = false
+local function getEditingGWProfile()
+    local name = Settings.SelectedGashingWoundTarget
+    if type(Settings.GashingWoundProfiles[name]) ~= "table" then
+        Settings.GashingWoundProfiles[name] = cloneDefaultGashingWoundProfile(name)
+    end
+    return Settings.GashingWoundProfiles[name], name
+end
+
+local gwUi = {}
+
+local function syncGWEditorControls()
+    local prof, name = getEditingGWProfile()
+    local isTwoTime = name == "Two Time"
+    local isGuest = name == "Guest"
+    local isVeeronica = name == "Veeronica"
+    isSyncingGWEditor = true
+    runElevated(function()
+        if gwUi.EditorLabel then
+            gwUi.EditorLabel:SetText("Editing: " .. name)
+        end
+        if gwUi.TargetEnableToggle then
+            gwUi.TargetEnableToggle:SetValue(prof.Enabled == true)
+        end
+        if gwUi.StandRangeSlider then
+            if isTwoTime then
+                gwUi.StandRangeSlider:SetValue(math.clamp(tonumber(prof.StandingRange) or 12, 4, 30))
+            end
+            setElementVisible(gwUi.StandRangeSlider, isTwoTime)
+        end
+        if gwUi.CrouchRangeSlider then
+            if isTwoTime then
+                gwUi.CrouchRangeSlider:SetValue(math.clamp(tonumber(prof.CrouchRange) or 28, 10, 35))
+            end
+            setElementVisible(gwUi.CrouchRangeSlider, isTwoTime)
+        end
+        if gwUi.GuestMinChargeRangeSlider then
+            if isGuest then
+                gwUi.GuestMinChargeRangeSlider:SetValue(math.clamp(tonumber(prof.MinChargeRange) or 18, 0, 30))
+            end
+            setElementVisible(gwUi.GuestMinChargeRangeSlider, isGuest)
+        end
+        if gwUi.GuestChargeRangeSlider then
+            if isGuest then
+                gwUi.GuestChargeRangeSlider:SetValue(math.clamp(tonumber(prof.ChargeRange) or 24, 6, 45))
+            end
+            setElementVisible(gwUi.GuestChargeRangeSlider, isGuest)
+        end
+        if gwUi.VeeBumpRangeSlider then
+            if isVeeronica then
+                gwUi.VeeBumpRangeSlider:SetValue(math.clamp(tonumber(prof.BumpRange) or 8, 6, 35))
+            end
+            setElementVisible(gwUi.VeeBumpRangeSlider, isVeeronica)
+        end
+        if gwUi.VeeSmartLeadToggle then
+            if isVeeronica then
+                gwUi.VeeSmartLeadToggle:SetValue(prof.SmartLead == true)
+            end
+            setElementVisible(gwUi.VeeSmartLeadToggle, isVeeronica)
+        end
+        if gwUi.VeeAntiBumpToggle then
+            if isVeeronica then
+                gwUi.VeeAntiBumpToggle:SetValue(prof.AntiBump ~= false)
+            end
+            setElementVisible(gwUi.VeeAntiBumpToggle, isVeeronica)
+        end
+        if gwUi.VeeKBKeepSlider then
+            if isVeeronica then
+                gwUi.VeeKBKeepSlider:SetValue(math.clamp(tonumber(prof.KnockbackKeep) or 27, 0, 100))
+            end
+            setElementVisible(gwUi.VeeKBKeepSlider, isVeeronica)
+        end
+        if gwUi.VeeTeleportToggle then
+            if isVeeronica then
+                gwUi.VeeTeleportToggle:SetValue(prof.TeleportToTarget == true)
+            end
+            setElementVisible(gwUi.VeeTeleportToggle, isVeeronica)
+        end
+        if gwUi.TurnSpeedSlider then
+            gwUi.TurnSpeedSlider:SetValue(math.clamp(tonumber(prof.TurnSpeed) or 80, 1, 100))
+        end
+    end)
+    isSyncingGWEditor = false
+end
+
+GashingWoundGroup:AddDropdown("EditGashingWoundTargetDropdown", {
+    Values = GASHING_WOUND_TARGET_OPTIONS,
+    Default = Settings.SelectedGashingWoundTarget,
+    Multi = false,
+    Text = "Edit Target",
+    Tooltip = "Select a survivor target to enable or customize its Gashing Wound parry.",
+    Callback = function(selected)
+        if type(selected) == "string" and DEFAULT_GASHING_WOUND_PROFILES[selected] then
+            Settings.SelectedGashingWoundTarget = selected
+            syncGWEditorControls()
+            saveSettingsToDisk(false)
+        end
+    end,
+})
+
+GashingWoundGroup:AddDivider()
+
+do
+    local initialGWProf, initialGWName = getEditingGWProfile()
+    gwUi.EditorLabel = GashingWoundGroup:AddLabel("Editing: " .. initialGWName)
+
+    gwUi.TargetEnableToggle = GashingWoundGroup:AddToggle("GashingWoundTargetEnabled", {
+        Text = "Enable Parry for Target",
+        Tooltip = "Enable or disable Gashing Wound parry for the selected survivor.",
+        Default = initialGWProf.Enabled == true,
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof = getEditingGWProfile()
+            prof.Enabled = value
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    gwUi.StandRangeSlider = GashingWoundGroup:AddSlider("GashingWoundRangeSlider", {
+        Text = "Standing Stab Range",
+        Tooltip = "Maximum distance for normal standing Two Time backstabs.",
+        Default = math.clamp(tonumber(initialGWProf.StandingRange) or 12, 4, 30),
+        Min = 4,
+        Max = 30,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.StandingRange = math.clamp(math.round(value), 4, 30)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.CrouchRangeSlider = GashingWoundGroup:AddSlider("GashingWoundCrouchRangeSlider", {
+        Text = "Crouch Stab Range",
+        Tooltip = "Reaction distance for Two Time crouch-stabs (crouch lunge travels up to ~29 studs at 110 speed).",
+        Default = math.clamp(tonumber(initialGWProf.CrouchRange) or 28, 10, 35),
+        Min = 10,
+        Max = 35,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.CrouchRange = math.clamp(math.round(value), 10, 35)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.GuestMinChargeRangeSlider = GashingWoundGroup:AddSlider("GashingWoundGuestMinChargeRangeSlider", {
+        Text = "Min Charge Distance",
+        Tooltip = "Skip Gashing Wound if Guest starts charging closer than this distance (too close to beat Charge push).",
+        Default = math.clamp(tonumber(initialGWProf.MinChargeRange) or 18, 0, 30),
+        Min = 0,
+        Max = 30,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Guest",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Guest" then
+                prof.MinChargeRange = math.clamp(math.round(value), 0, 30)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.GuestChargeRangeSlider = GashingWoundGroup:AddSlider("GashingWoundGuestChargeRangeSlider", {
+        Text = "Max Charge Distance (360°)",
+        Tooltip = "Triggers Gashing Wound from any direction when Guest charges between Min and Max distance.",
+        Default = math.clamp(tonumber(initialGWProf.ChargeRange) or 24, 6, 45),
+        Min = 6,
+        Max = 45,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Guest",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Guest" then
+                prof.ChargeRange = math.clamp(math.round(value), 6, 45)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.VeeBumpRangeSlider = GashingWoundGroup:AddSlider("GashingWoundVeeBumpRangeSlider", {
+        Text = "Bump / Phase Range",
+        Tooltip = "Maximum distance to Gashing Wound a skating Veeronica coming in to bump or phase you.",
+        Default = math.clamp(tonumber(initialGWProf.BumpRange) or 8, 6, 35),
+        Min = 6,
+        Max = 35,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.BumpRange = math.clamp(math.round(value), 6, 35)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.VeeSmartLeadToggle = GashingWoundGroup:AddToggle("GashingWoundVeeSmartLeadToggle", {
+        Text = "Beat-Bump Lead Timing",
+        Tooltip = "Triggers slightly earlier when Veeronica commits straight at you at full speed (off by default to prevent baiting).",
+        Default = initialGWProf.SmartLead == true,
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.SmartLead = value
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.VeeAntiBumpToggle = GashingWoundGroup:AddToggle("GashingWoundVeeAntiBumpToggle", {
+        Text = "Subtle Knockback Reduction",
+        Tooltip = "Scales Veeronica Bumper knockback using Knockback Kept (%) during Gashing Wound so you still visibly slide back without getting launched out of grab range.",
+        Default = initialGWProf.AntiBump ~= false,
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.AntiBump = value
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.VeeKBKeepSlider = GashingWoundGroup:AddSlider("GashingWoundVeeKBKeepSlider", {
+        Text = "Knockback Kept",
+        Tooltip = "How much Bumper knockback you still take when Subtle Knockback Reduction is ON (0% = none, 27% = default subtle slide, 100% = full).",
+        Default = math.clamp(tonumber(initialGWProf.KnockbackKeep) or 27, 0, 100),
+        Min = 0,
+        Max = 100,
+        Rounding = 0,
+        Suffix = "%",
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.KnockbackKeep = math.clamp(math.round(value), 0, 100)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.VeeTeleportToggle = GashingWoundGroup:AddToggle("GashingWoundVeeTeleportToggle", {
+        Text = "Teleport to Veeronica",
+        Tooltip = "Moves Slasher close (~3 studs) into Gashing Wound range if Veeronica bumps or phases past you.",
+        Default = initialGWProf.TeleportToTarget == true,
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.TeleportToTarget = value
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.TurnSpeedSlider = GashingWoundGroup:AddSlider("GashingWoundTurnSpeedSlider", {
+        Text = "Turn Speed",
+        Tooltip = "1 = slow, 40 = normal Forsaken turn speed, 100 = instant snap.",
+        Default = math.clamp(tonumber(initialGWProf.TurnSpeed) or 80, 1, 100),
+        Min = 1,
+        Max = 100,
+        Rounding = 0,
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof = getEditingGWProfile()
+            prof.TurnSpeed = math.clamp(math.round(value), 1, 100)
+            saveSettingsToDisk(false)
+        end,
+    })
+end
+
+GashingWoundGroup:AddDivider()
+local GashingWoundStatusLabel = GashingWoundGroup:AddLabel("Initializing Gashing Wound Parry...", true)
+
+local KillerParryGroup = Tabs.Killers:AddRightGroupbox("Killer Auto Parry", "shield-alert")
+
+KillerParryGroup:AddToggle("KillerAutoParryToggle", {
+    Text = "Auto Parry (Raging Pace / 404)",
+    Tooltip = "Uses RagingPace (Slasher) or 404Error (JohnDoe) on nearby survivor stuns.",
+    Default = Settings.KillerAutoParry,
     Callback = function(value)
         Settings.KillerAutoParry = value
         saveSettingsToDisk(false)
     end,
 })
 
-KillersTab:Slider({
-    Title = "Killer Auto Parry Range",
-    Desc = "Detection distance (studs) for melee stuns (Chance gun checks up to 75 studs with line of sight).",
-    Value = {
-        Min = 8,
-        Max = 35,
-        Default = Settings.KillerAutoParryRange,
-    },
-    Step = 1,
+KillerParryGroup:AddSlider("KillerAutoParryRangeSlider", {
+    Text = "Auto Parry Range",
+    Tooltip = "Detection distance for melee stuns (Chance gun checks up to 75 studs with LOS).",
+    Default = Settings.KillerAutoParryRange,
+    Min = 8,
+    Max = 35,
+    Rounding = 0,
+    Suffix = " studs",
     Callback = function(value)
-        Settings.KillerAutoParryRange = value
+        Settings.KillerAutoParryRange = math.clamp(math.round(value), 8, 35)
         saveSettingsToDisk(false)
     end,
 })
 
-KillersTab:Dropdown({
-    Title = "Ignore Survivors (Auto Parry)",
-    Desc = "Selected survivors will NOT trigger Killer Auto Parry.",
-    Values = { "Shedletsky", "Guest", "Jane Doe", "Two Time", "Chance" },
-    Value = sanitizeIgnoreList(Settings.KillerAutoParryIgnore),
+local isInitializingIgnoreDropdown = true
+KillerParryGroup:AddDropdown("KillerIgnoreDropdown", {
+    Values = IGNORE_SURVIVOR_OPTIONS,
     Multi = true,
-    AllowNone = true,
+    Text = "Ignore Survivors",
+    Tooltip = "Selected survivors will NOT trigger Killer Auto Parry.",
     Callback = function(selected)
+        if isInitializingIgnoreDropdown then
+            return
+        end
         if type(selected) == "table" then
             Settings.KillerAutoParryIgnore = sanitizeIgnoreList(selected)
             saveSettingsToDisk(false)
         end
     end,
 })
+do
+    local initialIgnoreMap = {}
+    for _, name in ipairs(sanitizeIgnoreList(Settings.KillerAutoParryIgnore)) do
+        initialIgnoreMap[name] = true
+    end
+    Options.KillerIgnoreDropdown:SetValue(initialIgnoreMap)
+    isInitializingIgnoreDropdown = false
+end
 
-local CloneSandbagToggle = SandbagTab:Toggle({
-    Title = "007n7 Clone Sandbag (Server-Sided)",
-    Desc = "Drives your 26-speed [Cursor] Clone into the killer or traces your moves in Follow Me mode. Switch Inject to [Cursor] manually.",
-    Icon = "users",
-    Value = Settings.CloneSandbag,
+KillerParryGroup:AddDivider()
+local KillerParryStatusLabel = KillerParryGroup:AddLabel("Initializing Killer Auto Parry...", true)
+
+-- Survivors Tab: Left = 1x1x1x1 Parry Editor
+local SurvivorParryGroup = Tabs.Survivors:AddLeftGroupbox("1x1x1x1 Parry", "shield")
+
+SurvivorParryGroup:AddToggle("SurvivorParryMaster", {
+    Text = "Master Enable",
+    Tooltip = "Master toggle for all 1x1x1x1 Entanglement parries.",
+    Default = Settings.SurvivorParryEnabled,
     Callback = function(value)
-        Settings.CloneSandbag = value
+        Settings.SurvivorParryEnabled = value
         saveSettingsToDisk(false)
     end,
 })
 
-SandbagTab:Dropdown({
-    Title = "Clone Sandbag Mode",
-    Desc = "How your 007n7 [Cursor] Clone steers.",
-    Values = { "Direct Ram", "In Front", "Between Us", "Strafe Block", "Follow Me" },
-    Value = Settings.CloneSandbagMode,
+local isSyncingSurvivorEditor = false
+local function getEditingSurvivorProfile()
+    local name = Settings.SelectedParrySurvivor
+    if type(Settings.SurvivorParryProfiles[name]) ~= "table" then
+        Settings.SurvivorParryProfiles[name] = cloneDefaultSurvivorProfile(name)
+    end
+    return Settings.SurvivorParryProfiles[name], name
+end
+
+local SurvivorEditorLabel
+local SurvivorProfileEnableToggle
+local SurvivorMaxDistSlider
+local SurvivorAutoFaceToggle
+local SurvivorTurnSpeedSlider
+local JaneResonanceToggle
+local ChanceMinChargesSlider
+local ChanceRangeNoteLabel
+
+local function syncSurvivorEditorControls()
+    local prof, name = getEditingSurvivorProfile()
+    local isJane = name == "Jane Doe"
+    local isChance = name == "Chance"
+    isSyncingSurvivorEditor = true
+    runElevated(function()
+        if SurvivorEditorLabel then
+            SurvivorEditorLabel:SetText("Editing: " .. name)
+        end
+        if SurvivorProfileEnableToggle then
+            SurvivorProfileEnableToggle:SetValue(prof.Enabled == true)
+        end
+        if SurvivorMaxDistSlider then
+            if not isChance then
+                SurvivorMaxDistSlider:SetValue(math.clamp(tonumber(prof.MaxDistance) or 22, 10, 40))
+            end
+            setElementVisible(SurvivorMaxDistSlider, not isChance)
+        end
+        if ChanceRangeNoteLabel then
+            setElementVisible(ChanceRangeNoteLabel, isChance)
+        end
+        if SurvivorAutoFaceToggle then
+            SurvivorAutoFaceToggle:SetValue(prof.AutoFace == true)
+        end
+        if SurvivorTurnSpeedSlider then
+            SurvivorTurnSpeedSlider:SetValue(math.clamp(tonumber(prof.TurnSpeed) or 40, 1, 100))
+        end
+        if JaneResonanceToggle then
+            JaneResonanceToggle:SetValue(prof.RequireResonance == true)
+            setElementVisible(JaneResonanceToggle, isJane)
+        end
+        if ChanceMinChargesSlider then
+            ChanceMinChargesSlider:SetValue(math.clamp(tonumber(prof.MinCharges) or 1, 1, 3))
+            setElementVisible(ChanceMinChargesSlider, isChance)
+        end
+    end)
+    isSyncingSurvivorEditor = false
+end
+
+SurvivorParryGroup:AddDropdown("EditSurvivorDropdown", {
+    Values = SURVIVOR_PARRY_OPTIONS,
+    Default = Settings.SelectedParrySurvivor,
     Multi = false,
-    AllowNone = false,
-    Callback = function(value)
-        if type(value) == "string" then
-            Settings.CloneSandbagMode = value
+    Text = "Edit Survivor",
+    Tooltip = "Select a survivor to enable or customize its counter settings.",
+    Callback = function(selected)
+        if type(selected) == "string" and DEFAULT_SURVIVOR_PARRY_PROFILES[selected] then
+            Settings.SelectedParrySurvivor = selected
+            syncSurvivorEditorControls()
             saveSettingsToDisk(false)
         end
     end,
 })
 
-SandbagTab:Slider({
-    Title = "Clone Lead Distance",
-    Desc = "Lead distance ahead of the killer, or prediction horizon in Follow Me mode.",
-    Value = {
-        Min = 0,
-        Max = 8,
-        Default = Settings.CloneSandbagLead,
-    },
-    Step = 1,
+SurvivorParryGroup:AddDivider()
+
+local initialEditProfile, initialEditName = getEditingSurvivorProfile()
+
+SurvivorEditorLabel = SurvivorParryGroup:AddLabel("Editing: " .. initialEditName)
+
+SurvivorProfileEnableToggle = SurvivorParryGroup:AddToggle("SurvivorProfileEnabled", {
+    Text = "Enable Counter for Survivor",
+    Tooltip = "Enable or disable automatic Entanglement countering for the selected survivor.",
+    Default = initialEditProfile.Enabled == true,
     Callback = function(value)
-        Settings.CloneSandbagLead = value
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof = getEditingSurvivorProfile()
+        prof.Enabled = value
         saveSettingsToDisk(false)
     end,
 })
 
-local LegacyToggle = SkinsTab:Toggle({
-    Title = "Legacy Two Time",
-    Desc = "Plain old Legacy Two Time appearance with no milestone accessories and the original animations.",
-    Icon = "user-round",
-    Value = Settings.LegacyTwoTime,
+SurvivorMaxDistSlider = SurvivorParryGroup:AddSlider("SurvivorMaxDistance", {
+    Text = "Entanglement Max Distance",
+    Tooltip = "Only counter when 1x1x1x1 is within this distance (melee survivors).",
+    Default = math.clamp(tonumber(initialEditProfile.MaxDistance) or 22, 10, 40),
+    Min = 10,
+    Max = 40,
+    Rounding = 0,
+    Suffix = " studs",
+    Visible = initialEditName ~= "Chance",
+    Callback = function(value)
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof, name = getEditingSurvivorProfile()
+        if name ~= "Chance" then
+            prof.MaxDistance = math.clamp(math.round(value), 10, 40)
+            saveSettingsToDisk(false)
+        end
+    end,
+})
+
+ChanceRangeNoteLabel = SurvivorParryGroup:AddLabel(
+    "Chance shoots across full 90-stud gun range (distance unrestricted) and tracks 1x1x1x1 through the 0.90s AimGun windup.",
+    true
+)
+setElementVisible(ChanceRangeNoteLabel, initialEditName == "Chance")
+
+SurvivorAutoFaceToggle = SurvivorParryGroup:AddToggle("SurvivorAutoFace", {
+    Text = "Auto Face / Track Killer",
+    Tooltip = "Tracks 1x1x1x1 horizontally during ability windup so your swing or shot stays locked on.",
+    Default = initialEditProfile.AutoFace == true,
+    Callback = function(value)
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof = getEditingSurvivorProfile()
+        prof.AutoFace = value
+        saveSettingsToDisk(false)
+    end,
+})
+
+SurvivorTurnSpeedSlider = SurvivorParryGroup:AddSlider("SurvivorTurnSpeed", {
+    Text = "Turn Speed",
+    Tooltip = "1 = slow, 40 = normal Forsaken turn speed, 100 = instant snap.",
+    Default = math.clamp(tonumber(initialEditProfile.TurnSpeed) or 40, 1, 100),
+    Min = 1,
+    Max = 100,
+    Rounding = 0,
+    Callback = function(value)
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof = getEditingSurvivorProfile()
+        prof.TurnSpeed = math.clamp(math.round(value), 1, 100)
+        saveSettingsToDisk(false)
+    end,
+})
+
+JaneResonanceToggle = SurvivorParryGroup:AddToggle("JaneRequireResonance", {
+    Text = "Require Resonance (Jane Doe)",
+    Tooltip = "Off: counters even without Resonance (Helpless + Slowness II stops Slash). On: only counters when 1x1x1x1 has Resonance.",
+    Default = initialEditProfile.RequireResonance == true,
+    Visible = initialEditName == "Jane Doe",
+    Callback = function(value)
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof, name = getEditingSurvivorProfile()
+        if name == "Jane Doe" then
+            prof.RequireResonance = value
+            saveSettingsToDisk(false)
+        end
+    end,
+})
+
+ChanceMinChargesSlider = SurvivorParryGroup:AddSlider("ChanceMinCharges", {
+    Text = "Min Gun Charges (Chance)",
+    Tooltip = "Minimum Coin Flip charges required before Chance fires One Shot.",
+    Default = math.clamp(tonumber(initialEditProfile.MinCharges) or 1, 1, 3),
+    Min = 1,
+    Max = 3,
+    Rounding = 0,
+    Visible = initialEditName == "Chance",
+    Callback = function(value)
+        if isSyncingSurvivorEditor then
+            return
+        end
+        local prof, name = getEditingSurvivorProfile()
+        if name == "Chance" then
+            prof.MinCharges = math.clamp(math.round(value), 1, 3)
+            saveSettingsToDisk(false)
+        end
+    end,
+})
+
+SurvivorParryGroup:AddDivider()
+local SurvivorParryStatusLabel = SurvivorParryGroup:AddLabel("Initializing 1x1x1x1 Parry...", true)
+
+-- Skins Tab
+local SkinsGroup = Tabs.Skins:AddLeftGroupbox("Local Skins", "user")
+
+SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
+    Text = "Legacy Two Time",
+    Tooltip = "Plain old Legacy Two Time appearance with no milestone accessories and original animations.",
+    Default = Settings.LegacyTwoTime,
     Callback = function(value)
         Settings.LegacyTwoTime = value
         saveSettingsToDisk(false)
     end,
 })
 
-local GUIKeybindElement = ConfigTab:Keybind({
-    Title = "GUI Toggle Keybind",
-    Desc = "Choose a keyboard key that shows or hides this window. It applies as soon as the key is selected.",
-    Value = currentGUIKeybind,
-    Callback = function() end,
+SkinsGroup:AddDivider()
+local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...", true)
+
+-- Recommendations Tab
+;(function()
+    local RecLeftGroup = Tabs.Recommendations:AddLeftGroupbox("Recommended Killer Settings", "swords")
+    RecLeftGroup:AddLabel(
+        "Killer Auto Parry (404 Error / Raging Pace):\n"
+            .. "• Auto Parry Range: 17 studs\n\n"
+            .. "Gashing Wound Parry — Guest:\n"
+            .. "• Min Charge Distance: 18 studs\n"
+            .. "• Max Charge Distance: 24 studs\n"
+            .. "• Turn Speed: 80\n\n"
+            .. "Gashing Wound Parry — Two Time:\n"
+            .. "• Standing Stab Range: 12 studs\n"
+            .. "• Crouch Stab Range: 28 studs\n"
+            .. "• Turn Speed: 80\n\n"
+            .. "Gashing Wound Parry — Veeronica:\n"
+            .. "• Bump / Phase Range: 8 studs\n"
+            .. "• Subtle Knockback Reduction: ON (27% Kept)\n"
+            .. "• Beat-Bump Lead / Teleport: OFF\n"
+            .. "• Turn Speed: 86",
+        true
+    )
+
+    local RecRightGroup = Tabs.Recommendations:AddRightGroupbox("Recommended 1x1x1x1 Parry", "shield")
+    RecRightGroup:AddLabel(
+        "Shedletsky:\n"
+            .. "• Entanglement Max Distance: 22 studs\n"
+            .. "• Turn Speed: 80\n\n"
+            .. "Jane Doe:\n"
+            .. "• Entanglement Max Distance: 27 studs\n"
+            .. "• Turn Speed: 70\n\n"
+            .. "These values are already loaded as the default settings for first-time users.",
+        true
+    )
+
+    RecRightGroup:AddDivider()
+    RecRightGroup:AddButton({
+        Text = "Apply Recommended Settings",
+        Tooltip = "Applies all recommended ranges and turn speeds and saves them to your config.",
+        Func = function()
+            Settings.KillerAutoParryRange = 17
+            Settings.GashingWoundProfiles["Two Time"].StandingRange = 12
+            Settings.GashingWoundProfiles["Two Time"].CrouchRange = 28
+            Settings.GashingWoundProfiles["Two Time"].TurnSpeed = 80
+            Settings.GashingWoundProfiles.Guest.MinChargeRange = 18
+            Settings.GashingWoundProfiles.Guest.ChargeRange = 24
+            Settings.GashingWoundProfiles.Guest.TurnSpeed = 80
+            Settings.GashingWoundProfiles.Veeronica.BumpRange = 8
+            Settings.GashingWoundProfiles.Veeronica.SmartLead = false
+            Settings.GashingWoundProfiles.Veeronica.AntiBump = true
+            Settings.GashingWoundProfiles.Veeronica.KnockbackKeep = 27
+            Settings.GashingWoundProfiles.Veeronica.TeleportToTarget = false
+            Settings.GashingWoundProfiles.Veeronica.TurnSpeed = 86
+            Settings.SurvivorParryProfiles.Shedletsky.MaxDistance = 22
+            Settings.SurvivorParryProfiles.Shedletsky.TurnSpeed = 80
+            Settings.SurvivorParryProfiles["Jane Doe"].MaxDistance = 27
+            Settings.SurvivorParryProfiles["Jane Doe"].TurnSpeed = 70
+
+            runElevated(function()
+                if Options.KillerAutoParryRangeSlider then
+                    Options.KillerAutoParryRangeSlider:SetValue(17)
+                end
+            end)
+        syncGWEditorControls()
+        syncSurvivorEditorControls()
+        saveSettingsToDisk(true)
+        notify("Recommendations", "Applied all recommended settings and saved config.", 2.4)
+    end,
+    })
+end)()
+
+-- Config Tab
+local ConfigLeftGroup = Tabs.Config:AddLeftGroupbox("Menu & Keybind", "wrench")
+
+local InstructionsLabel
+
+ConfigLeftGroup:AddLabel("Menu toggle key"):AddKeyPicker("MenuKeybind", {
+    Default = currentGUIKeybind,
+    NoUI = true,
+    Text = "Menu toggle key",
+    ChangedCallback = function(newKey)
+        local keyName = if typeof(newKey) == "EnumItem" and newKey.EnumType == Enum.KeyCode
+            then newKey.Name
+            elseif type(newKey) == "string" and isValidKeybindName(newKey) then newKey
+            else nil
+        if keyName and keyName ~= currentGUIKeybind then
+            currentGUIKeybind = keyName
+            Settings.GUIKeybind = keyName
+            saveSettingsToDisk(false)
+            runElevated(function()
+                if InstructionsLabel then
+                    InstructionsLabel:SetText(formatConfigGuideText(keyName))
+                end
+            end)
+            notify("GUI Keybind", "Menu toggle key set to " .. keyName, 2.2)
+        end
+    end,
 })
 
-local InstructionsParagraph = ConfigTab:Paragraph({
-    Title = "Menu & Auto-Save",
-    Desc = formatConfigGuideText(currentGUIKeybind),
+Library.ToggleKeybind = Options.MenuKeybind
+
+ConfigLeftGroup:AddButton({
+    Text = "Save Config Now",
+    Func = function()
+        local ok = saveSettingsToDisk(true)
+        notify(
+            "Config",
+            if ok then ("Saved to " .. CONFIG_PATH) else "File persistence unavailable in this executor.",
+            2.2
+        )
+    end,
 })
 
-ConfigTab:Paragraph({
-    Title = "Scope",
-    Desc = "Killers: Anti Block + Killer Auto Parry (Guest only triggers on Parry Punch, Jane Doe only triggers when you have Resonance). Sandbagging: server-sided 007n7 [Cursor] Clone. Skins: client-only Legacy Two Time.",
+ConfigLeftGroup:AddButton({
+    Text = "Unload Toolkit",
+    DoubleClick = true,
+    Tooltip = "Click twice to unload the menu.",
+    Func = function()
+        Library:Unload()
+    end,
 })
 
-KillersTab:Select()
+ConfigLeftGroup:AddDivider()
+InstructionsLabel = ConfigLeftGroup:AddLabel(formatConfigGuideText(currentGUIKeybind), true)
+
+local ConfigRightGroup = Tabs.Config:AddRightGroupbox("Toolkit Overview", "info")
+ConfigRightGroup:AddLabel(
+    "Killers: Anti Block + Slasher Gashing Wound Parry (Two Time backstab, Guest 1337 360° Charge) + Killer Auto Parry (Guest Parry Punch, Jane Doe with Resonance).\n\nSurvivors: Per-survivor 1x1x1x1 Parry (Jane Doe, Shedletsky, Chance).\n\nSkins: Client-only Legacy Two Time.",
+    true
+)
 
 local PlayersFolder = workspace:WaitForChild("Players")
 local KillersFolder = PlayersFolder:WaitForChild("Killers")
@@ -689,14 +1637,7 @@ ToolkitState.override(Network, "FireServerConnection", function(self, route, con
         local now = os.clock()
         if now - lastBlockNotification >= 1.5 then
             lastBlockNotification = now
-            runElevated(function()
-                WindUI:Notify({
-                    Title = "Anti Block",
-                    Content = "Cancelled an M1 aimed at a blocking Guest.",
-                    Duration = 2,
-                    Icon = "shield-ban",
-                })
-            end)
+            notify("Anti Block", "Cancelled an M1 aimed at a blocking Guest.", 2)
         end
 
         return
@@ -907,879 +1848,6 @@ end
 
 -- Also remove duplicates left by older versions when this file is reloaded.
 restoreLegacyAppearance()
-
--- Server-sided 007n7 Clone Sandbag:
--- Forsaken's Killerweight creates NoCollisionConstraints only for real players in
--- workspace.Players.Survivors, NOT for 007n7 Clones in workspace.Map.Ingame.
--- Clones spawn server-owned with CanCollide=true in CollisionGroup="Survivors"
--- (which collides with "Killers"), so steering a [Cursor] Clone into the killer's
--- path physically blocks them on the killer's screen and server.
-local cloneSandbagPolls = 0
-local lastCloneSandbagPoll = 0
-local lastCloneTargetKiller = nil
-local clonePathState = {
-    Clone = nil,
-    Waypoints = {},
-    Index = 1,
-    Computing = false,
-    LastComputeTime = 0,
-    LastGoal = nil,
-    TurnSign = 1,
-    LastTurnTime = 0,
-    InFrontSide = 1,
-    InFrontCutIn = false,
-    Mode = "Idle",
-}
-
-local function resetClonePathState(cloneModel)
-    clonePathState.Clone = cloneModel
-    clonePathState.Waypoints = {}
-    clonePathState.Index = 1
-    clonePathState.Computing = false
-    clonePathState.LastComputeTime = 0
-    clonePathState.LastGoal = nil
-    clonePathState.TurnSign = 1
-    clonePathState.LastTurnTime = 0
-    clonePathState.InFrontSide = 1
-    clonePathState.InFrontCutIn = false
-    clonePathState.Mode = "Idle"
-end
-
-local function createCloneRayParams(cloneModel)
-    local ignore = {}
-    if KillersFolder then
-        table.insert(ignore, KillersFolder)
-    end
-    if SurvivorsFolder then
-        table.insert(ignore, SurvivorsFolder)
-    end
-    if cloneModel then
-        table.insert(ignore, cloneModel)
-    end
-    if LocalPlayer.Character then
-        table.insert(ignore, LocalPlayer.Character)
-    end
-    local ragdolls = workspace:FindFirstChild("Ragdolls")
-    if ragdolls then
-        table.insert(ignore, ragdolls)
-    end
-
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = ignore
-    params.RespectCanCollide = true
-    params.CollisionGroup = "Survivors"
-    return params
-end
-
-local function hasClearClonePath(fromPos, toPos, cloneModel)
-    local flatDelta = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z)
-    if flatDelta.Magnitude <= 1.5 then
-        return true
-    end
-    if math.abs(toPos.Y - fromPos.Y) > 6 then
-        return false
-    end
-
-    local params = createCloneRayParams(cloneModel)
-    local originHigh = Vector3.new(fromPos.X, fromPos.Y + 0.5, fromPos.Z)
-    local destHigh = Vector3.new(toPos.X, toPos.Y + 0.5, toPos.Z)
-    local deltaHigh = destHigh - originHigh
-
-    if workspace:Raycast(originHigh, deltaHigh, params) ~= nil then
-        return false
-    end
-
-    -- Low ray catches balcony railings, fences, and furniture below HumanoidRootPart.Y
-    local originLow = Vector3.new(fromPos.X, fromPos.Y - 2.2, fromPos.Z)
-    local destLow = Vector3.new(toPos.X, toPos.Y - 2.2, toPos.Z)
-    local deltaLow = destLow - originLow
-    if workspace:Raycast(originLow, deltaLow, params) ~= nil then
-        return false
-    end
-
-    local side = flatDelta.Unit:Cross(Vector3.yAxis) * 0.95
-    local leftHit = workspace:Raycast(originHigh + side, deltaHigh, params)
-    if leftHit and leftHit.Distance > 0.1 then
-        return false
-    end
-
-    local rightHit = workspace:Raycast(originHigh - side, deltaHigh, params)
-    if rightHit and rightHit.Distance > 0.1 then
-        return false
-    end
-
-    local leftLowHit = workspace:Raycast(originLow + side, deltaLow, params)
-    if leftLowHit and leftLowHit.Distance > 0.1 then
-        return false
-    end
-
-    local rightLowHit = workspace:Raycast(originLow - side, deltaLow, params)
-    if rightLowHit and rightLowHit.Distance > 0.1 then
-        return false
-    end
-
-    return true
-end
-
-local function clampToWall(fromPos, targetPos, cloneModel, minDistFromBase)
-    local origin = Vector3.new(fromPos.X, fromPos.Y + 0.5, fromPos.Z)
-    local flatDelta = Vector3.new(targetPos.X - fromPos.X, 0, targetPos.Z - fromPos.Z)
-    if flatDelta.Magnitude <= 0.25 then
-        return targetPos
-    end
-
-    local params = createCloneRayParams(cloneModel)
-    local hit = workspace:Raycast(origin, flatDelta, params)
-    if hit then
-        local safeDist = math.max(minDistFromBase or 4, hit.Distance - 1.2)
-        local safePos = fromPos + flatDelta.Unit * safeDist
-        return Vector3.new(safePos.X, targetPos.Y, safePos.Z)
-    end
-    return targetPos
-end
-
-local function projectCarrotTarget(fromPos, waypointPos, minCarrotDist)
-    local flatDelta = Vector3.new(waypointPos.X - fromPos.X, 0, waypointPos.Z - fromPos.Z)
-    local dist = flatDelta.Magnitude
-    local targetDist = math.max(minCarrotDist or 22, dist)
-    if dist > 0.1 then
-        local projected = fromPos + flatDelta.Unit * targetDist
-        return Vector3.new(projected.X, waypointPos.Y, projected.Z)
-    end
-    return waypointPos
-end
-
-local function computeLocalGridPath(startPos, goalPos, cloneModel)
-    local params = createCloneRayParams(cloneModel)
-    local function getFloorY(pos)
-        local h = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -10, 0), params)
-        return h and h.Position.Y or nil
-    end
-
-    local startFloorY = getFloorY(startPos) or (startPos.Y - 3)
-    local goalFloorY = getFloorY(goalPos) or (goalPos.Y - 3)
-
-    local STEP = 4
-    local MAX_NODES = 420
-    local nodes = {}
-    local visited = {}
-    local frontier = {}
-
-    local function keyOf(gx, gz)
-        return gx .. "," .. gz
-    end
-
-    local function tryStep(xA, yA, zA, nx, nz)
-        local floorB = workspace:Raycast(Vector3.new(nx, yA + 3.5, nz), Vector3.new(0, -9, 0), params)
-        if not floorB then
-            return nil
-        end
-        local yB = floorB.Position.Y
-        local dy = yB - yA
-        if dy > 3.2 or dy < -4.2 then
-            return nil
-        end
-
-        local yLow = math.max(yA, yB) + 0.9
-        local yHigh = math.max(yA, yB) + 2.6
-        local dHoriz = Vector3.new(nx - xA, 0, nz - zA)
-        if workspace:Raycast(Vector3.new(xA, yLow, zA), dHoriz, params) then
-            return nil
-        end
-        if workspace:Raycast(Vector3.new(xA, yHigh, zA), dHoriz, params) then
-            return nil
-        end
-
-        local side = dHoriz.Unit:Cross(Vector3.yAxis) * 0.9
-        local hL = workspace:Raycast(Vector3.new(xA, yLow, zA) + side, dHoriz, params)
-        if hL and hL.Distance > 0.1 then
-            return nil
-        end
-        local hR = workspace:Raycast(Vector3.new(xA, yLow, zA) - side, dHoriz, params)
-        if hR and hR.Distance > 0.1 then
-            return nil
-        end
-
-        return yB
-    end
-
-    local function pushNode(gx, gz, x, y, z, gCost, parentIdx)
-        local k = keyOf(gx, gz)
-        if visited[k] then
-            return
-        end
-        visited[k] = true
-        local dXZ = math.sqrt((goalPos.X - x) ^ 2 + (goalPos.Z - z) ^ 2)
-        local dY = math.abs(goalFloorY - y)
-        local score = gCost + dXZ * 0.8 + dY * 4.5
-        table.insert(nodes, {
-            gx = gx,
-            gz = gz,
-            x = x,
-            y = y,
-            z = z,
-            g = gCost,
-            parent = parentIdx,
-            dY = dY,
-            dXZ = dXZ,
-        })
-        table.insert(frontier, { idx = #nodes, score = score })
-    end
-
-    pushNode(0, 0, startPos.X, startFloorY, startPos.Z, 0, nil)
-
-    local bestIdx = 1
-    local bestGoalScore = math.huge
-    local dirs = {
-        { 1, 0, 1 },
-        { -1, 0, 1 },
-        { 0, 1, 1 },
-        { 0, -1, 1 },
-        { 1, 1, 1.414 },
-        { 1, -1, 1.414 },
-        { -1, 1, 1.414 },
-        { -1, -1, 1.414 },
-    }
-
-    while #frontier > 0 and #nodes < MAX_NODES do
-        local minPos = 1
-        local minVal = frontier[1].score
-        for i = 2, #frontier do
-            if frontier[i].score < minVal then
-                minVal = frontier[i].score
-                minPos = i
-            end
-        end
-
-        local cur = table.remove(frontier, minPos)
-        local n = nodes[cur.idx]
-        if cur.idx ~= 1 then
-            local goalScore = n.dY * 5 + n.dXZ
-            if goalScore < bestGoalScore then
-                bestGoalScore = goalScore
-                bestIdx = cur.idx
-            end
-        end
-        if n.dXZ <= 5 and n.dY <= 4 then
-            bestIdx = cur.idx
-            break
-        end
-
-        for _, d in ipairs(dirs) do
-            local ngx, ngz = n.gx + d[1], n.gz + d[2]
-            if not visited[keyOf(ngx, ngz)] then
-                local nx = startPos.X + ngx * STEP
-                local nz = startPos.Z + ngz * STEP
-                local ny = tryStep(n.x, n.y, n.z, nx, nz)
-                if ny then
-                    pushNode(ngx, ngz, nx, ny, nz, n.g + d[3] * STEP, cur.idx)
-                end
-            end
-        end
-    end
-
-    if bestIdx == 1 then
-        return {}
-    end
-
-    local waypoints = {}
-    local curIdx = bestIdx
-    while curIdx do
-        local nd = nodes[curIdx]
-        table.insert(waypoints, 1, { Position = Vector3.new(nd.x, nd.y + 3, nd.z) })
-        curIdx = nd.parent
-    end
-    return waypoints
-end
-
-local function requestClonePathUpdate(cloneModel, startPos, goalPos)
-    if clonePathState.Computing then
-        return
-    end
-
-    local now = os.clock()
-    local goalMoved = not clonePathState.LastGoal or (goalPos - clonePathState.LastGoal).Magnitude > 6
-    local nearEnd = #clonePathState.Waypoints > 0 and clonePathState.Index >= math.max(2, #clonePathState.Waypoints - 2)
-    local cooldown = if #clonePathState.Waypoints == 0 or nearEnd or goalMoved then 0.15 else 0.3
-    if (now - clonePathState.LastComputeTime) < cooldown then
-        return
-    end
-
-    clonePathState.Computing = true
-    clonePathState.LastComputeTime = now
-    clonePathState.LastGoal = goalPos
-
-    task.spawn(function()
-        local ok, path = pcall(function()
-            local p = PathfindingService:CreatePath({
-                AgentRadius = 1.6,
-                AgentHeight = 5,
-                AgentCanJump = false,
-                WaypointSpacing = 10,
-            })
-            p:ComputeAsync(startPos, goalPos)
-            return p
-        end)
-
-        local resolvedWaypoints = nil
-        if ok and path and (path.Status == Enum.PathStatus.Success or path.Status == Enum.PathStatus.ClosestNoPath) then
-            local waypoints = path:GetWaypoints()
-            local snappedToRoof = #waypoints >= 1 and math.abs(waypoints[1].Position.Y - startPos.Y) > 10
-            if #waypoints >= 2 and not snappedToRoof then
-                resolvedWaypoints = waypoints
-            end
-        end
-
-        if not resolvedWaypoints then
-            local gridWaypoints = computeLocalGridPath(startPos, goalPos, cloneModel)
-            if #gridWaypoints >= 2 then
-                resolvedWaypoints = gridWaypoints
-            end
-        end
-
-        if clonePathState.Clone == cloneModel then
-            if resolvedWaypoints then
-                local cloneRoot = cloneModel and cloneModel:FindFirstChild("HumanoidRootPart")
-                local livePos = cloneRoot and cloneRoot.Position or startPos
-                local startIdx = #resolvedWaypoints
-                for i = 2, #resolvedWaypoints do
-                    local wp = resolvedWaypoints[i].Position
-                    local d = Vector3.new(wp.X - livePos.X, 0, wp.Z - livePos.Z).Magnitude
-                    if d > 5.5 then
-                        startIdx = i
-                        break
-                    end
-                end
-                clonePathState.Waypoints = resolvedWaypoints
-                clonePathState.Index = startIdx
-            else
-                clonePathState.Waypoints = {}
-                clonePathState.Index = 1
-            end
-        end
-        clonePathState.Computing = false
-    end)
-end
-
-local function computeWallSlideTarget(clonePos, goalPos, cloneModel)
-    local flatDelta = Vector3.new(goalPos.X - clonePos.X, 0, goalPos.Z - clonePos.Z)
-    if flatDelta.Magnitude <= 1.5 then
-        return goalPos
-    end
-
-    local dir = flatDelta.Unit
-    local params = createCloneRayParams(cloneModel)
-    local originHigh = Vector3.new(clonePos.X, clonePos.Y + 0.5, clonePos.Z)
-    local originLow = Vector3.new(clonePos.X, clonePos.Y - 2.2, clonePos.Z)
-    local probeDist = math.min(12, math.max(5, flatDelta.Magnitude * 0.7))
-
-    local signOrder = if clonePathState.TurnSign >= 0 then { 1, -1 } else { -1, 1 }
-    local bestPos = nil
-    local bestScore = math.huge
-    local chosenSign = clonePathState.TurnSign
-
-    for _, deg in ipairs({ 35, 70, 105, 145 }) do
-        for _, sign in ipairs(signOrder) do
-            local rad = math.rad(deg * sign)
-            local cosA = math.cos(rad)
-            local sinA = math.sin(rad)
-            local rotDir = Vector3.new(
-                dir.X * cosA - dir.Z * sinA,
-                0,
-                dir.X * sinA + dir.Z * cosA
-            )
-            local hitHigh = workspace:Raycast(originHigh, rotDir * probeDist, params)
-            local hitLow = workspace:Raycast(originLow, rotDir * probeDist, params)
-            if not hitHigh and not hitLow then
-                local candidate = Vector3.new(
-                    clonePos.X + rotDir.X * probeDist,
-                    clonePos.Y,
-                    clonePos.Z + rotDir.Z * probeDist
-                )
-                local distToGoal = Vector3.new(goalPos.X - candidate.X, 0, goalPos.Z - candidate.Z).Magnitude
-                local score = distToGoal + (if sign ~= clonePathState.TurnSign and (os.clock() - clonePathState.LastTurnTime) < 0.8 then 3 else 0)
-                if score < bestScore then
-                    bestScore = score
-                    bestPos = candidate
-                    chosenSign = sign
-                end
-            end
-        end
-    end
-
-    if bestPos then
-        if chosenSign ~= clonePathState.TurnSign then
-            clonePathState.TurnSign = chosenSign
-            clonePathState.LastTurnTime = os.clock()
-        end
-        return bestPos
-    end
-
-    return goalPos
-end
-
-local function getPathfindTarget(clonePos, goalPos, cloneModel)
-    requestClonePathUpdate(cloneModel, clonePos, goalPos)
-
-    local waypoints = clonePathState.Waypoints
-    local idx = clonePathState.Index
-    while idx < #waypoints do
-        local wpPos = waypoints[idx].Position
-        local flatDist = Vector3.new(wpPos.X - clonePos.X, 0, wpPos.Z - clonePos.Z).Magnitude
-        if flatDist <= 5.5 then
-            idx += 1
-        else
-            break
-        end
-    end
-
-    local lookAhead = idx
-    local maxCheck = math.min(#waypoints, idx + 3)
-    for k = idx + 1, maxCheck do
-        if hasClearClonePath(clonePos, waypoints[k].Position, cloneModel) then
-            lookAhead = k
-        else
-            break
-        end
-    end
-    clonePathState.Index = lookAhead
-
-    if lookAhead <= #waypoints then
-        return projectCarrotTarget(clonePos, waypoints[lookAhead].Position, 22)
-    end
-    return projectCarrotTarget(clonePos, computeWallSlideTarget(clonePos, goalPos, cloneModel), 22)
-end
-
-local function findActive007n7Clone()
-    local map = workspace:FindFirstChild("Map")
-    local ingame = map and map:FindFirstChild("Ingame")
-    if not ingame then
-        return nil
-    end
-
-    for _, inst in ipairs(CollectionService:GetTagged("SimulateSurvivor")) do
-        if inst:IsA("Model") and inst:IsDescendantOf(ingame) then
-            local hum = inst:FindFirstChildOfClass("Humanoid")
-            local root = inst:FindFirstChild("HumanoidRootPart")
-            if hum and hum.Health > 0 and root then
-                return inst
-            end
-        end
-    end
-
-    local byName = ingame:FindFirstChild("007n7")
-    if byName and byName:IsA("Model") then
-        local hum = byName:FindFirstChildOfClass("Humanoid")
-        local root = byName:FindFirstChild("HumanoidRootPart")
-        if hum and hum.Health > 0 and root then
-            return byName
-        end
-    end
-
-    return nil
-end
-
-local function get007n7InjectMode()
-    local modules = ReplicatedStorage:FindFirstChild("Modules")
-    local gameplay = modules and modules:FindFirstChild("Gameplay")
-    local actorsScript = gameplay and gameplay:FindFirstChild("Actors")
-    if actorsScript and actorsScript:IsA("ModuleScript") then
-        local ok, actors = safeRequire(actorsScript)
-        if ok and type(actors) == "table" and type(actors.CurrentActors) == "table" then
-            local actor = actors.CurrentActors[LocalPlayer]
-            local flavor = actor
-                and actor.Behavior
-                and actor.Behavior.Abilities
-                and actor.Behavior.Abilities.Inject
-                and actor.Behavior.Abilities.Inject.FlavorText
-            if type(flavor) == "string" then
-                return flavor
-            end
-        end
-    end
-
-    local assets = ReplicatedStorage:FindFirstChild("Assets")
-    local survivorsAssets = assets and assets:FindFirstChild("Survivors")
-    local n7 = survivorsAssets and survivorsAssets:FindFirstChild("007n7")
-    local beh = n7 and n7:FindFirstChild("Behavior")
-    if beh and beh:IsA("ModuleScript") then
-        local ok, data = safeRequire(beh)
-        if ok
-            and type(data) == "table"
-            and type(data.Abilities) == "table"
-            and type(data.Abilities.Inject) == "table"
-            and type(data.Abilities.Inject.FlavorText) == "string" then
-            return data.Abilities.Inject.FlavorText
-        end
-    end
-    return nil
-end
-
-local function ramThrough(fromPos, throughPos, overshoot, fallbackDir)
-    local flatDelta = Vector3.new(throughPos.X - fromPos.X, 0, throughPos.Z - fromPos.Z)
-    if flatDelta.Magnitude > 0.1 then
-        return throughPos + flatDelta.Unit * overshoot
-    end
-    return throughPos + fallbackDir * overshoot
-end
-
-local followTraceState = {
-    Trail = {},
-    PrevVel = Vector3.zero,
-    PrevTime = 0,
-    Accel = Vector3.zero,
-}
-
-local function resetFollowTrace()
-    table.clear(followTraceState.Trail)
-    followTraceState.PrevVel = Vector3.zero
-    followTraceState.PrevTime = 0
-    followTraceState.Accel = Vector3.zero
-end
-
-local function updateFollowTrace()
-    if not Settings.CloneSandbag or Settings.CloneSandbagMode ~= "Follow Me" then
-        if #followTraceState.Trail > 0 then
-            resetFollowTrace()
-        end
-        return
-    end
-
-    local character = LocalPlayer.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not character or character.Name ~= "007n7" or character.Parent ~= SurvivorsFolder or not root then
-        if #followTraceState.Trail > 0 then
-            resetFollowTrace()
-        end
-        return
-    end
-
-    local now = os.clock()
-    local vel = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
-    if followTraceState.PrevTime > 0 then
-        local dt = now - followTraceState.PrevTime
-        if dt >= 0.015 and dt <= 0.25 then
-            local rawAccel = (vel - followTraceState.PrevVel) / dt
-            if rawAccel.Magnitude > 55 then
-                rawAccel = rawAccel.Unit * 55
-            end
-            followTraceState.Accel = followTraceState.Accel:Lerp(rawAccel, 0.35)
-        elseif dt > 0.25 then
-            followTraceState.Accel = Vector3.zero
-        end
-    end
-    followTraceState.PrevVel = vel
-    followTraceState.PrevTime = now
-
-    local pos = root.Position
-    local trail = followTraceState.Trail
-    local last = trail[#trail]
-    if not last or (Vector3.new(pos.X - last.Pos.X, 0, pos.Z - last.Pos.Z).Magnitude >= 2.0) then
-        table.insert(trail, { Pos = pos, Time = now })
-        if #trail > 28 then
-            table.remove(trail, 1)
-        end
-    end
-
-    while #trail > 0 and (now - trail[1].Time) > 6.0 do
-        table.remove(trail, 1)
-    end
-end
-
-ToolkitState.connect(RunService.Heartbeat, updateFollowTrace)
-
-local function computeFollowMePosition(cloneModel, clonePos)
-    local character = LocalPlayer.Character
-    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
-    local myHum = character and character:FindFirstChildOfClass("Humanoid")
-    if not myRoot then
-        resetClonePathState(cloneModel)
-        return nil, nil
-    end
-
-    if clonePathState.Clone ~= cloneModel then
-        resetClonePathState(cloneModel)
-    end
-
-    local myPos = myRoot.Position
-    if not hasClearClonePath(clonePos, myPos, cloneModel) then
-        clonePathState.Mode = "Pathfinding"
-        -- Prefer tracing the newest visible breadcrumb on your trail so corners match your path
-        local trail = followTraceState.Trail
-        for i = #trail, 1, -1 do
-            local crumb = trail[i].Pos
-            local distToCrumb = Vector3.new(crumb.X - clonePos.X, 0, crumb.Z - clonePos.Z).Magnitude
-            if distToCrumb > 2.5 and hasClearClonePath(clonePos, crumb, cloneModel) then
-                return clampToWall(clonePos, projectCarrotTarget(clonePos, crumb, 14), cloneModel, 2.5), "You"
-            end
-        end
-        return getPathfindTarget(clonePos, myPos, cloneModel), "You"
-    end
-
-    clonePathState.Mode = "Direct"
-    if #clonePathState.Waypoints > 0 then
-        clonePathState.Waypoints = {}
-        clonePathState.Index = 1
-        clonePathState.LastGoal = nil
-    end
-
-    local rawVel = Vector3.new(myRoot.AssemblyLinearVelocity.X, 0, myRoot.AssemblyLinearVelocity.Z)
-    local moveDir = if myHum then Vector3.new(myHum.MoveDirection.X, 0, myHum.MoveDirection.Z) else Vector3.zero
-    local blendVel
-    if moveDir.Magnitude > 0.1 then
-        local speed = math.max(rawVel.Magnitude, myHum and myHum.WalkSpeed or 16)
-        local intentVel = moveDir.Unit * speed
-        blendVel = rawVel * 0.45 + intentVel * 0.55
-    else
-        blendVel = rawVel
-    end
-
-    if blendVel.Magnitude <= 1.2 then
-        return Vector3.new(myPos.X, myPos.Y, myPos.Z), "You"
-    end
-
-    local lead = tonumber(Settings.CloneSandbagLead) or 2
-    local horizon = 0.25 + math.clamp(lead, 0, 8) * 0.04
-    local predictedPos = myPos
-        + blendVel * horizon
-        + followTraceState.Accel * (0.5 * horizon * horizon)
-    predictedPos = clampToWall(myPos, predictedPos, cloneModel, 0.5)
-
-    local toPred = Vector3.new(predictedPos.X - clonePos.X, 0, predictedPos.Z - clonePos.Z)
-    local distFromPlayer = Vector3.new(myPos.X - clonePos.X, 0, myPos.Z - clonePos.Z).Magnitude
-    local finalTarget = predictedPos
-    if distFromPlayer > 3.5 and blendVel.Magnitude > 4 and toPred:Dot(blendVel) > 0 then
-        finalTarget = projectCarrotTarget(clonePos, predictedPos, 18)
-        finalTarget = clampToWall(myPos, finalTarget, cloneModel, 1.5)
-    end
-
-    return Vector3.new(finalTarget.X, myPos.Y, finalTarget.Z), "You"
-end
-
-local function computeCloneSandbagPosition(cloneModel)
-    local cloneRoot = cloneModel and cloneModel:FindFirstChild("HumanoidRootPart")
-    local refPos = cloneRoot and cloneRoot.Position
-    if not refPos then
-        local char = LocalPlayer.Character
-        local charRoot = char and char:FindFirstChild("HumanoidRootPart")
-        refPos = charRoot and charRoot.Position or Vector3.zero
-    end
-    local clonePos = refPos
-
-    local mode = Settings.CloneSandbagMode or "Direct Ram"
-    if mode == "Follow Me" then
-        return computeFollowMePosition(cloneModel, clonePos)
-    end
-
-    local nearestKiller = nil
-    local nearestRoot = nil
-    local nearestDist = math.huge
-    for _, killer in ipairs(KillersFolder:GetChildren()) do
-        local kRoot = killer:FindFirstChild("HumanoidRootPart")
-        if kRoot then
-            local d = (kRoot.Position - refPos).Magnitude
-            if d < nearestDist then
-                nearestDist = d
-                nearestKiller = killer
-                nearestRoot = kRoot
-            end
-        end
-    end
-
-    if not nearestRoot then
-        resetClonePathState(cloneModel)
-        return nil, nil
-    end
-
-    if clonePathState.Clone ~= cloneModel then
-        resetClonePathState(cloneModel)
-    end
-
-    local basePos = nearestRoot.Position
-    if not hasClearClonePath(clonePos, basePos, cloneModel) then
-        clonePathState.Mode = "Pathfinding"
-        return getPathfindTarget(clonePos, basePos, cloneModel), nearestKiller.Name
-    end
-
-    clonePathState.Mode = "Direct"
-    if #clonePathState.Waypoints > 0 then
-        clonePathState.Waypoints = {}
-        clonePathState.Index = 1
-        clonePathState.LastGoal = nil
-    end
-
-    local vel = nearestRoot.AssemblyLinearVelocity
-    local flatVel = Vector3.new(vel.X, 0, vel.Z)
-    local look = nearestRoot.CFrame.LookVector
-    local flatLook = Vector3.new(look.X, 0, look.Z)
-    local faceDir = if flatLook.Magnitude > 0.05
-        then flatLook.Unit
-        elseif flatVel.Magnitude > 1.5 then flatVel.Unit
-        else Vector3.new(0, 0, -1)
-    local moveDir = if flatVel.Magnitude > 1.5
-        then flatVel.Unit
-        else faceDir
-
-    local lead = tonumber(Settings.CloneSandbagLead) or 2
-    local targetPos
-
-    local function computeInFront()
-        -- Use the killer's true facing direction (never let collision-bounce velocity
-        -- flip frontDir behind the killer's back).
-        local frontDir = faceDir
-        if flatVel.Magnitude > 1.5 and flatVel.Unit:Dot(faceDir) > 0.45 then
-            frontDir = (faceDir * 0.6 + flatVel.Unit * 0.4).Unit
-        end
-        local forwardSpeed = math.max(0, flatVel:Dot(frontDir))
-        local forwardVel = frontDir * forwardSpeed
-
-        local rightDir = frontDir:Cross(Vector3.yAxis)
-        if rightDir.Magnitude > 0.05 then
-            rightDir = rightDir.Unit
-        else
-            rightDir = Vector3.new(1, 0, 0)
-        end
-
-        local rel = Vector3.new(clonePos.X - basePos.X, 0, clonePos.Z - basePos.Z)
-        local fwd = rel:Dot(frontDir)
-        local lat = rel:Dot(rightDir)
-        local overtakeFwd = math.max(4.5, lead + 2.5)
-
-        if fwd < 1.2 then
-            clonePathState.InFrontCutIn = false
-        elseif fwd >= overtakeFwd or (fwd >= 2.2 and math.abs(lat) <= 1.5) then
-            clonePathState.InFrontCutIn = true
-        end
-
-        if not clonePathState.InFrontCutIn then
-            if math.abs(lat) > 1.5 then
-                clonePathState.InFrontSide = if lat >= 0 then 1 else -1
-            end
-
-            local side = clonePathState.InFrontSide
-            local rayParams = createCloneRayParams(cloneModel)
-            local rayOrigin = Vector3.new(basePos.X, basePos.Y + 0.5, basePos.Z)
-            local preferredHit = workspace:Raycast(rayOrigin, rightDir * (side * 6.2), rayParams)
-            if preferredHit then
-                local altHit = workspace:Raycast(rayOrigin, rightDir * (-side * 6.2), rayParams)
-                if not altHit or altHit.Distance > preferredHit.Distance then
-                    side = -side
-                    clonePathState.InFrontSide = side
-                end
-            end
-
-            -- Step out sideways around the killer's hip before sprinting forward
-            -- so a Clone behind them never pushes their back.
-            if math.abs(lat) < 3.0 then
-                local stepOutTarget = basePos
-                    + frontDir * math.max(fwd + 2.0, 0.5)
-                    + rightDir * (side * 6.5)
-                return projectCarrotTarget(clonePos, stepOutTarget, 14)
-            end
-
-            local flankTarget = basePos
-                + forwardVel * 0.3
-                + frontDir * (overtakeFwd + 4.0)
-                + rightDir * (side * 5.2)
-
-            return projectCarrotTarget(clonePos, flankTarget, 16)
-        end
-
-        -- Already ahead of the killer: sweep cleanly across center first,
-        -- then drive straight into their face hitbox to push head-on.
-        if math.abs(lat) > 1.3 then
-            local latSign = if lat >= 0 then 1 else -1
-            local cutInDist = math.max(2.8, lead + 0.8)
-            return basePos + forwardVel * 0.25 + frontDir * cutInDist - rightDir * (latSign * 0.8)
-        end
-
-        local pushOffset = math.max(0, lead - 2)
-        return basePos + forwardVel * 0.15 + frontDir * pushOffset
-    end
-
-    if mode == "Direct Ram" then
-        local aimPos = basePos + flatVel * 0.15
-        targetPos = ramThrough(clonePos, aimPos, 16, -moveDir)
-    elseif mode == "Between Us" then
-        local bestSurvRoot = nil
-        local bestSurvDist = math.huge
-        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
-            local sRoot = surv:FindFirstChild("HumanoidRootPart")
-            local sHum = surv:FindFirstChildOfClass("Humanoid")
-            if sRoot and sHum and sHum.Health > 0 then
-                local dist = (sRoot.Position - basePos).Magnitude
-                if dist < bestSurvDist then
-                    bestSurvDist = dist
-                    bestSurvRoot = sRoot
-                end
-            end
-        end
-
-        if bestSurvRoot then
-            local toSurv = bestSurvRoot.Position - basePos
-            local flatToSurv = Vector3.new(toSurv.X, 0, toSurv.Z)
-            if flatToSurv.Magnitude > 0.2 then
-                local survDir = flatToSurv.Unit
-                local blockPoint = basePos + survDir * math.min(flatToSurv.Magnitude * 0.45, math.max(1.5, lead))
-                local flatToBlock = Vector3.new(blockPoint.X - clonePos.X, 0, blockPoint.Z - clonePos.Z)
-                if flatToBlock.Magnitude <= 3.0 then
-                    targetPos = ramThrough(clonePos, basePos, 6, -survDir)
-                else
-                    targetPos = ramThrough(clonePos, blockPoint, 2, survDir)
-                end
-            else
-                targetPos = ramThrough(clonePos, basePos, 6, -moveDir)
-            end
-        else
-            targetPos = computeInFront()
-        end
-    elseif mode == "Strafe Block" then
-        local right = nearestRoot.CFrame.RightVector
-        local flatRight = Vector3.new(right.X, 0, right.Z)
-        local side = if flatRight.Magnitude > 0.05
-            then flatRight.Unit * (math.sin(os.clock() * 7) * 2.5)
-            else Vector3.zero
-        local aimPoint = basePos + flatVel * 0.2 + moveDir * math.max(1, lead) + side
-        targetPos = ramThrough(clonePos, aimPoint, 4, moveDir)
-    else
-        -- "In Front"
-        targetPos = computeInFront()
-    end
-
-    local clampMinDist = if mode == "In Front" then 1.8 else 6
-    targetPos = clampToWall(basePos, targetPos, cloneModel, clampMinDist)
-    return Vector3.new(targetPos.X, basePos.Y, targetPos.Z), nearestKiller.Name
-end
-
-local MousePosModuleScript = ReplicatedStorage:WaitForChild("Systems")
-    :WaitForChild("Player")
-    :WaitForChild("Miscellaneous")
-    :WaitForChild("GetPlayerMousePosition")
-local MousePosModule = (require :: any)(MousePosModuleScript)
-local originalGetMousePos = MousePosModule.GetMousePos
-
-ToolkitState.override(MousePosModule, "GetMousePos", function(self, ...)
-    if Settings.CloneSandbag then
-        local character = LocalPlayer.Character
-        if character
-            and character.Name == "007n7"
-            and character.Parent == SurvivorsFolder then
-            local cloneModel = findActive007n7Clone()
-            if cloneModel then
-                local targetPos, killerName = computeCloneSandbagPosition(cloneModel)
-                if targetPos then
-                    cloneSandbagPolls += 1
-                    lastCloneSandbagPoll = os.clock()
-                    lastCloneTargetKiller = killerName
-                    return targetPos
-                end
-            end
-        end
-    end
-
-    return originalGetMousePos(self, ...)
-end)
 
 local function normalizeAssetId(value)
     if type(value) ~= "string" then
@@ -2216,14 +2284,7 @@ local function tryFireKillerParry(character, abilityName, triggerSignal, sourceL
 
     if (now - killerParryState.LastNotification) >= 1.5 then
         killerParryState.LastNotification = now
-        runElevated(function()
-            WindUI:Notify({
-                Title = "Killer Auto Parry",
-                Content = "Used " .. abilityName .. " vs " .. sourceLabel,
-                Duration = 1.8,
-                Icon = "shield-alert",
-            })
-        end)
+        notify("Killer Auto Parry", "Used " .. abilityName .. " vs " .. sourceLabel, 1.8)
     end
 
     return true
@@ -2240,8 +2301,11 @@ local function findParentSurvivorModel(inst)
     return nil
 end
 
+local tryGashingWoundFromSound = nil
+local tryGashingWoundOnTwoTime = nil
+
 local function checkKillerParrySound(sound)
-    if not Settings.KillerAutoParry or genv.__ForsakenToolkitGeneration ~= executionGeneration then
+    if (not Settings.KillerAutoParry and not Settings.GashingWoundParry) or genv.__ForsakenToolkitGeneration ~= executionGeneration then
         return
     end
     if not sound or not sound:IsA("Sound") or not sound.IsPlaying then
@@ -2262,6 +2326,17 @@ local function checkKillerParrySound(sound)
         if sourceSurvivor then
             killerParryState.GuestBlockSuccessAt[sourceSurvivor] = os.clock()
         end
+        return
+    end
+
+    -- Priority: Slasher Gashing Wound parry against Two Time backstab (independent of KillerAutoParry/Ignore)
+    if Settings.GashingWoundParry and type(tryGashingWoundFromSound) == "function" then
+        if tryGashingWoundFromSound(sound, sourceSurvivor, soundId) then
+            return
+        end
+    end
+
+    if not Settings.KillerAutoParry then
         return
     end
 
@@ -2287,7 +2362,7 @@ local function checkKillerParrySound(sound)
         return
     end
 
-    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 17, 8, 35)
     local maxRange = if info.Ranged then math.max(baseRange, 75) else baseRange
     local maxVert = if info.Ranged then 25 else 10
 
@@ -2429,7 +2504,7 @@ ToolkitState.connect(RunService.Heartbeat, function()
         end
     end
 
-    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 18, 8, 35)
+    local baseRange = math.clamp(tonumber(Settings.KillerAutoParryRange) or 17, 8, 35)
     for _, survivor in ipairs(SurvivorsFolder:GetChildren()) do
         loadSurvivorStunSignatures(survivor.Name)
         local rule = SURVIVOR_STUN_RULES[survivor.Name]
@@ -2463,9 +2538,18 @@ ToolkitState.connect(RunService.Heartbeat, function()
                                     if track.TimePosition <= maxAnimTime then
                                         local matchesAnim = entry ~= nil
                                             or (rule ~= nil and type(trackName) == "string" and rule.Anims[trackName] == true)
-                                        if matchesAnim and tryFireKillerParry(character, abilityName, track, survivor.Name .. " (anim)") then
-                                            fired = true
-                                            break
+                                        if matchesAnim then
+                                            if entryFamily == "TwoTime"
+                                                and Settings.GashingWoundParry
+                                                and type(tryGashingWoundOnTwoTime) == "function"
+                                                and tryGashingWoundOnTwoTime(survivor, track, "backstab anim") then
+                                                fired = true
+                                                break
+                                            end
+                                            if tryFireKillerParry(character, abilityName, track, survivor.Name .. " (anim)") then
+                                                fired = true
+                                                break
+                                            end
                                         end
                                     end
                                 end
@@ -2488,12 +2572,18 @@ ToolkitState.connect(RunService.Heartbeat, function()
                                 local sFamily = (sInfo and sInfo.Family) or (rule and rule.Family)
                                 local matchesSound = sInfo ~= nil
                                     or (rule ~= nil and rule.Sounds[desc.Name] == true)
-                                if matchesSound
-                                    and sFamily
-                                    and isConditionSatisfiedForFamily(sFamily, survivor)
-                                    and tryFireKillerParry(character, abilityName, desc, survivor.Name .. " (sound)") then
-                                    fired = true
-                                    break
+                                if matchesSound and sFamily and isConditionSatisfiedForFamily(sFamily, survivor) then
+                                    if sFamily == "TwoTime"
+                                        and Settings.GashingWoundParry
+                                        and type(tryGashingWoundOnTwoTime) == "function"
+                                        and tryGashingWoundOnTwoTime(survivor, desc, "backstab sound") then
+                                        fired = true
+                                        break
+                                    end
+                                    if tryFireKillerParry(character, abilityName, desc, survivor.Name .. " (sound)") then
+                                        fired = true
+                                        break
+                                    end
                                 end
                             end
                         end
@@ -2508,49 +2598,2261 @@ ToolkitState.connect(RunService.Heartbeat, function()
     end
 end)
 
-local function setDescription(element, key, text)
-    if element[key] ~= text then
-        local ok = runElevated(function()
-            element:SetDesc(text)
+-- Survivor Auto Counter: counters close-range 1x1x1x1 Entanglement by firing
+-- Jane Doe's Hatchet (Axe) right before Entanglement lands (before its 5s
+-- Helpless locks abilities), so the 0.75s Axe windup finishes right after
+-- Entanglement pulls you in and before 1x1x1x1 can Slash you.
+local ActorsModuleScript = ReplicatedStorage:FindFirstChild("Modules")
+    and ReplicatedStorage.Modules:FindFirstChild("Gameplay")
+    and ReplicatedStorage.Modules.Gameplay:FindFirstChild("Actors")
+local ActorsModule = nil
+if ActorsModuleScript and ActorsModuleScript:IsA("ModuleScript") then
+    local ok, mod = safeRequire(ActorsModuleScript)
+    if ok and type(mod) == "table" then
+        ActorsModule = mod
+    end
+end
+
+local ProjectileReplicationScript = ReplicatedStorage:FindFirstChild("Systems")
+    and ReplicatedStorage.Systems:FindFirstChild("Player")
+    and ReplicatedStorage.Systems.Player:FindFirstChild("Game")
+    and ReplicatedStorage.Systems.Player.Game:FindFirstChild("ProjectileReplication")
+local ProjectileReplicationModule = nil
+if ProjectileReplicationScript and ProjectileReplicationScript:IsA("ModuleScript") then
+    local ok, mod = safeRequire(ProjectileReplicationScript)
+    if ok and type(mod) == "table" then
+        ProjectileReplicationModule = mod
+    end
+end
+
+local SURVIVOR_ENTANGLEMENT_COUNTERS = {
+    JaneDoe = {
+        ProfileKey = "Jane Doe",
+        Ability = "Axe",
+        Windup = 0.75,
+        PreFireTime = 0.52,
+        Label = "Jane Doe (Hatchet)",
+        IsJaneDoe = true,
+        IsChance = false,
+        IgnoreDistance = false,
+    },
+    JaneDoeMasked = {
+        ProfileKey = "Jane Doe",
+        Ability = "Axe",
+        Windup = 0.75,
+        PreFireTime = 0.52,
+        Label = "Jane Doe (Hatchet)",
+        IsJaneDoe = true,
+        IsChance = false,
+        IgnoreDistance = false,
+    },
+    Shedletsky = {
+        ProfileKey = "Shedletsky",
+        Ability = "Slash",
+        Windup = 0.55,
+        PreFireTime = 0.48,
+        Label = "Shedletsky (Slash)",
+        IsJaneDoe = false,
+        IsChance = false,
+        IgnoreDistance = false,
+    },
+    ShedletskyMasked = {
+        ProfileKey = "Shedletsky",
+        Ability = "Slash",
+        Windup = 0.55,
+        PreFireTime = 0.48,
+        Label = "Shedletsky (Slash)",
+        IsJaneDoe = false,
+        IsChance = false,
+        IgnoreDistance = false,
+    },
+    Chance = {
+        ProfileKey = "Chance",
+        Ability = "Shoot",
+        Windup = 0.9,
+        PreFireTime = 0.54,
+        Label = "Chance (One Shot)",
+        IsJaneDoe = false,
+        IsChance = true,
+        IgnoreDistance = true,
+    },
+    ChanceMasked = {
+        ProfileKey = "Chance",
+        Ability = "Shoot",
+        Windup = 0.9,
+        PreFireTime = 0.54,
+        Label = "Chance (One Shot)",
+        IsJaneDoe = false,
+        IsChance = true,
+        IgnoreDistance = true,
+    },
+}
+
+local CHANCE_AIM_ANIM_ID = "133491532453922"
+local CHANCE_END_ANIM_IDS = {
+    ["90499469533503"] = true,  -- GunFire
+    ["82516682306810"] = true,  -- GunFail
+    ["118647044497447"] = true, -- GunExplode
+}
+
+local DEFAULT_1X_ENTANGLEMENT_ANIM_ID = "133272604443790"
+local DEFAULT_1X_ENTANGLEMENT_ACTIVATE_SOUND_ID = "105934041806374"
+
+local entanglementParryState = {
+    LastCounterTime = 0,
+    LastNotification = 0,
+    CountersFired = 0,
+    LastTriggerReason = nil,
+    TriggeredSignals = {},
+    SoundStartedAt = {},
+    FaceKiller = nil,
+    FaceStartedAt = 0,
+    FaceUntil = 0,
+    FaceTurnSpeed = 40,
+    FaceIsChance = false,
+    SavedAutoRotateHumanoid = nil,
+    SavedAutoRotateValue = nil,
+    LastPrune = 0,
+}
+
+local function restoreAutoRotate()
+    local hum = entanglementParryState.SavedAutoRotateHumanoid
+    local prevVal = entanglementParryState.SavedAutoRotateValue
+    entanglementParryState.SavedAutoRotateHumanoid = nil
+    entanglementParryState.SavedAutoRotateValue = nil
+    if hum and hum.Parent and type(prevVal) == "boolean" then
+        pcall(function()
+            hum.AutoRotate = prevVal
         end)
-        if ok then
-            element[key] = text
+    end
+end
+
+local function resetEntanglementParryState()
+    table.clear(entanglementParryState.TriggeredSignals)
+    table.clear(entanglementParryState.SoundStartedAt)
+    entanglementParryState.FaceKiller = nil
+    entanglementParryState.FaceStartedAt = 0
+    entanglementParryState.FaceUntil = 0
+    entanglementParryState.FaceIsChance = false
+    restoreAutoRotate()
+end
+
+local function is1x1x1x1Model(model)
+    return model ~= nil and type(model.Name) == "string" and string.find(model.Name, "1x1x1x1", 1, true) ~= nil
+end
+
+local function getActorForCharacter(charModel)
+    if type(ActorsModule) ~= "table" or type(ActorsModule.CurrentActors) ~= "table" or not charModel then
+        return nil
+    end
+    local player = Players:GetPlayerFromCharacter(charModel)
+    if player and ActorsModule.CurrentActors[player] then
+        return ActorsModule.CurrentActors[player]
+    end
+    return ActorsModule.CurrentActors[charModel]
+end
+
+local function get1xEntanglementSignatures(killerModel)
+    local animIds = { [DEFAULT_1X_ENTANGLEMENT_ANIM_ID] = true }
+    local activateSoundIds = { [DEFAULT_1X_ENTANGLEMENT_ACTIVATE_SOUND_ID] = true }
+    local swordsName = "Swords"
+
+    local actor = getActorForCharacter(killerModel)
+    if type(actor) == "table" and type(actor.Config) == "table" then
+        local anims = actor.Config.Animations
+        if type(anims) == "table" and type(anims.Entanglement) == "string" then
+            local norm = normalizeAssetId(anims.Entanglement)
+            if norm then
+                animIds[norm] = true
+            end
+        end
+        local sounds = actor.Config.Sounds
+        if type(sounds) == "table" and sounds.EntanglementActivate ~= nil then
+            if type(sounds.EntanglementActivate) == "string" then
+                local norm = normalizeAssetId(sounds.EntanglementActivate)
+                if norm then
+                    activateSoundIds[norm] = true
+                end
+            elseif type(sounds.EntanglementActivate) == "table" and type(sounds.EntanglementActivate.SoundId) == "string" then
+                local norm = normalizeAssetId(sounds.EntanglementActivate.SoundId)
+                if norm then
+                    activateSoundIds[norm] = true
+                end
+            end
+        end
+        local instances = actor.Config.Instances
+        if type(instances) == "table" and typeof(instances.SwordsTemplate) == "Instance" then
+            swordsName = instances.SwordsTemplate.Name
+        end
+    end
+
+    return animIds, activateSoundIds, swordsName
+end
+
+local function doesKillerHaveResonance(killerModel)
+    if killerModel and isTruthyStackableAttr(killerModel:GetAttribute("Resonance")) then
+        return true
+    end
+
+    if type(StatusesModule) == "table" and killerModel then
+        local killerPlayer = Players:GetPlayerFromCharacter(killerModel)
+        local current = StatusesModule.CurrentStatuses
+        if type(current) == "table" then
+            if killerPlayer and type(current[killerPlayer]) == "table" and current[killerPlayer].Resonance ~= nil then
+                return true
+            end
+            if type(current[killerModel]) == "table" and current[killerModel].Resonance ~= nil then
+                return true
+            end
+        end
+        local ok, hasStatus = pcall(function()
+            if killerPlayer and StatusesModule:PlayerHasStatus(killerPlayer, "Resonance") ~= nil then
+                return true
+            end
+            if StatusesModule:PlayerHasStatus(killerModel, "Resonance") ~= nil then
+                return true
+            end
+            return false
+        end)
+        if ok and hasStatus then
+            return true
+        end
+    end
+
+    -- Jane Doe's Hatchet button displays "Lv. X" in Charges whenever Resonance is active.
+    local axeBtn = getAbilityButton("Axe")
+    local charges = axeBtn and axeBtn:FindFirstChild("Charges")
+    if charges and charges:IsA("TextLabel") and charges.Text ~= "" then
+        return true
+    end
+
+    local myActor = getActorForCharacter(LocalPlayer.Character)
+    local axeAbility = myActor and myActor.Behavior and myActor.Behavior.Abilities and myActor.Behavior.Abilities.Axe
+    if type(axeAbility) == "table" and (tonumber(axeAbility.ChargeDuration) or 0) > 0 then
+        return true
+    end
+
+    return false
+end
+
+local function getSurvivorEntanglementCounterSpec()
+    local character = LocalPlayer.Character
+    if not character or character.Parent ~= SurvivorsFolder then
+        return nil, nil, nil
+    end
+    local spec = SURVIVOR_ENTANGLEMENT_COUNTERS[character.Name]
+    if not spec then
+        return nil, nil, nil
+    end
+    local profile = Settings.SurvivorParryProfiles[spec.ProfileKey]
+    if type(profile) ~= "table" then
+        profile = cloneDefaultSurvivorProfile(spec.ProfileKey)
+        Settings.SurvivorParryProfiles[spec.ProfileKey] = profile
+    end
+    return character, spec, profile
+end
+
+local function getChanceGunCharges(character)
+    local myActor = getActorForCharacter(character)
+    if type(myActor) == "table" then
+        local shootAb = myActor.Behavior and myActor.Behavior.Abilities and myActor.Behavior.Abilities.Shoot
+        if type(shootAb) == "table" and tonumber(shootAb.CurrentCharges) ~= nil then
+            return tonumber(shootAb.CurrentCharges) :: number
+        end
+    end
+    local shootBtn = getAbilityButton("Shoot")
+    local chargesLabel = shootBtn and shootBtn:FindFirstChild("Charges")
+    if chargesLabel and chargesLabel:IsA("TextLabel") then
+        local parsed = tonumber(string.match(chargesLabel.Text or "", "%d+"))
+        if parsed ~= nil then
+            return parsed
+        end
+    end
+    return 0
+end
+
+local function isChanceAnimState(character)
+    local hum = character and character:FindFirstChildOfClass("Humanoid")
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        return false, false
+    end
+
+    local aimIds = { [CHANCE_AIM_ANIM_ID] = true }
+    local endIds = {}
+    for id in pairs(CHANCE_END_ANIM_IDS) do
+        endIds[id] = true
+    end
+    local myActor = getActorForCharacter(character)
+    local anims = myActor and myActor.Config and myActor.Config.Animations
+    if type(anims) == "table" then
+        local aimNorm = normalizeAssetId(anims.AimGun)
+        if aimNorm then
+            aimIds[aimNorm] = true
+        end
+        for _, key in ipairs({ "GunFire", "GunFail", "GunExplode" }) do
+            local endNorm = normalizeAssetId(anims[key])
+            if endNorm then
+                endIds[endNorm] = true
+            end
+        end
+    end
+
+    local isAiming = false
+    local hasEnded = false
+    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        if track.IsPlaying then
+            local anim = track.Animation
+            local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+            local name = (anim and anim.Name ~= "" and anim.Name) or track.Name
+            if (animId and endIds[animId]) or name == "GunFire" or name == "GunFail" or name == "GunExplode" then
+                if track.TimePosition >= 0.04 then
+                    hasEnded = true
+                end
+            elseif (animId and aimIds[animId]) or name == "AimGun" then
+                isAiming = true
+            end
+        end
+    end
+    return isAiming, hasEnded
+end
+
+local function isSurvivorCounterReady(character, spec, profile, killerModel)
+    if not Settings.SurvivorParryEnabled or not profile or profile.Enabled ~= true then
+        return false
+    end
+    if (os.clock() - entanglementParryState.LastCounterTime) < 1.2 then
+        return false
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+    if character:GetAttribute("Ragdolling") == true
+        or character:GetAttribute("IsRagdolled") == true
+        or character:GetAttribute("AbilitiesDisabled") == true then
+        return false
+    end
+    if type(StatusesModule) == "table" then
+        local current = StatusesModule.CurrentStatuses
+        if type(current) == "table" and type(current[LocalPlayer]) == "table" then
+            if current[LocalPlayer].Helpless ~= nil or current[LocalPlayer].Stunned ~= nil then
+                return false
+            end
+        end
+    end
+
+    local myActor = getActorForCharacter(character)
+    if type(myActor) == "table" then
+        if spec.IsJaneDoe and type(myActor.State) == "table" and myActor.State.IsCrystalEquipped == true then
+            return false
+        end
+        if type(myActor.Cooldowns) == "table" and myActor.Cooldowns[spec.Ability] ~= nil then
+            return false
+        end
+        local ab = myActor.Behavior and myActor.Behavior.Abilities and myActor.Behavior.Abilities[spec.Ability]
+        if type(ab) == "table" and ab.Disabled == true then
+            return false
+        end
+    end
+
+    if not isAbilityOffCooldown(getAbilityButton(spec.Ability)) then
+        return false
+    end
+
+    if spec.IsJaneDoe and profile.RequireResonance == true and not doesKillerHaveResonance(killerModel) then
+        return false
+    end
+
+    if spec.IsChance then
+        local minCharges = math.clamp(tonumber(profile.MinCharges) or 1, 1, 3)
+        if getChanceGunCharges(character) < minCharges then
+            return false
+        end
+    end
+
+    return true
+end
+
+local function hasProjectileClearPath(fromPos, toPos, ignoreInstance)
+    local delta = toPos - fromPos
+    if delta.Magnitude <= 0.15 then
+        return true
+    end
+
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    local filter = { KillersFolder, SurvivorsFolder }
+    local ragdolls = workspace:FindFirstChild("Ragdolls")
+    if ragdolls then
+        table.insert(filter, ragdolls)
+    end
+    if workspace.CurrentCamera then
+        table.insert(filter, workspace.CurrentCamera)
+    end
+    if LocalPlayer.Character then
+        table.insert(filter, LocalPlayer.Character)
+    end
+    if typeof(ignoreInstance) == "Instance" then
+        table.insert(filter, ignoreInstance)
+    end
+    params.FilterDescendantsInstances = filter
+    params.RespectCanCollide = true
+    params.CollisionGroup = "Killers"
+    params.IgnoreWater = true
+
+    if workspace:Raycast(fromPos, delta, params) ~= nil then
+        return false
+    end
+    if workspace:Raycast(toPos, -delta, params) ~= nil then
+        return false
+    end
+    return true
+end
+
+-- Strict direct-hit aim check during late Entanglement windup:
+-- requires survivor to be lined up in front of 1x1x1x1 within the actual
+-- Swords (3.0) + CollisionHitbox (2.5) direct-hit corridor (~2.65 studs lateral)
+-- with clear unobstructed path, so sideways/behind/wide misses never trigger.
+local function isDirectEntanglementWindupHit(killerRoot, myRoot)
+    local kPos = killerRoot.Position
+    local myPos = myRoot.Position
+    local flatDist = Vector3.new(myPos.X - kPos.X, 0, myPos.Z - kPos.Z).Magnitude
+    local myVel = myRoot.AssemblyLinearVelocity
+    local flatLead = Vector3.new(myVel.X, 0, myVel.Z) * 0.08
+    if flatLead.Magnitude > 2.0 then
+        flatLead = flatLead.Unit * 2.0
+    end
+    local predMy = myPos + flatLead
+
+    if math.abs(predMy.Y - kPos.Y) > 3.5 then
+        return false
+    end
+
+    local kLook = Vector3.new(killerRoot.CFrame.LookVector.X, 0, killerRoot.CFrame.LookVector.Z)
+    if kLook.Magnitude < 0.05 then
+        return false
+    end
+    local kDir = kLook.Unit
+
+    local flatDelta = Vector3.new(predMy.X - kPos.X, 0, predMy.Z - kPos.Z)
+    local fwd = flatDelta:Dot(kDir)
+    if flatDist <= 4.0 then
+        if fwd < -0.35 then
+            return false
+        end
+    elseif fwd <= 0.2 then
+        return false
+    end
+
+    local lat = (flatDelta - kDir * math.max(0, fwd)).Magnitude
+    if lat > 2.65 then
+        return false
+    end
+
+    return hasProjectileClearPath(
+        Vector3.new(kPos.X, kPos.Y + 0.35, kPos.Z),
+        Vector3.new(predMy.X, predMy.Y + 0.35, predMy.Z),
+        nil
+    )
+end
+
+local function faceKillerHorizontally(myRoot, killerRoot, dt, turnSpeedOverride, useTrackingLead, targetVelOverride, targetPosOverride)
+    if not myRoot or not killerRoot or not myRoot.Parent or not killerRoot.Parent then
+        return
+    end
+    local myPos = myRoot.Position
+    local kPos = if typeof(targetPosOverride) == "Vector3" then targetPosOverride else killerRoot.Position
+    if useTrackingLead then
+        local kVel = if typeof(targetVelOverride) == "Vector3" then targetVelOverride else killerRoot.AssemblyLinearVelocity
+        local flatLead = Vector3.new(kVel.X, 0, kVel.Z) * 0.055
+        if flatLead.Magnitude > 2.2 then
+            flatLead = flatLead.Unit * 2.2
+        end
+        kPos = kPos + flatLead
+    end
+    local targetPos = Vector3.new(kPos.X, myPos.Y, kPos.Z)
+    local flatTgt = targetPos - myPos
+    if flatTgt.Magnitude <= 0.35 then
+        return
+    end
+
+    local turnSpeed = math.clamp(tonumber(turnSpeedOverride) or entanglementParryState.FaceTurnSpeed or 40, 1, 100)
+    local curLook = myRoot.CFrame.LookVector
+    local flatCur = Vector3.new(curLook.X, 0, curLook.Z)
+    if turnSpeed >= 100 or flatCur.Magnitude <= 0.01 then
+        myRoot.CFrame = CFrame.lookAt(myPos, targetPos)
+        return
+    end
+
+    -- 1 = ~0.75 rad/s (slow), 40 = ~12.25 rad/s (normal Forsaken turn speed), 99 = ~55.75 rad/s, 100 = instant
+    local t = (turnSpeed - 1) / 98
+    local radPerSec = 0.75 + 55 * (t ^ 1.7)
+    local maxStep = radPerSec * math.clamp(dt or 0.016, 0, 0.1)
+
+    local curDir = flatCur.Unit
+    local tgtDir = flatTgt.Unit
+    local curYaw = math.atan2(-curDir.X, -curDir.Z)
+    local tgtYaw = math.atan2(-tgtDir.X, -tgtDir.Z)
+    local diff = (tgtYaw - curYaw + math.pi) % (2 * math.pi) - math.pi
+
+    if math.abs(diff) <= maxStep then
+        myRoot.CFrame = CFrame.lookAt(myPos, targetPos)
+    else
+        local newYaw = curYaw + math.clamp(diff, -maxStep, maxStep)
+        myRoot.CFrame = CFrame.new(myPos) * CFrame.Angles(0, newYaw, 0)
+    end
+end
+
+local function tryFireEntanglementCounter(character, spec, profile, killerModel, triggerSignal, reasonLabel)
+    local now = os.clock()
+    local prev = entanglementParryState.TriggeredSignals[triggerSignal]
+    if prev and (now - prev) < 1.5 then
+        return false
+    end
+    if not isSurvivorCounterReady(character, spec, profile, killerModel) then
+        return false
+    end
+
+    entanglementParryState.TriggeredSignals[triggerSignal] = now
+    entanglementParryState.LastCounterTime = now
+    entanglementParryState.LastTriggerReason = reasonLabel
+
+    if profile.AutoFace == true and killerModel then
+        local turnSpeed = math.clamp(tonumber(profile.TurnSpeed) or 40, 1, 100)
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        if myHum and entanglementParryState.SavedAutoRotateHumanoid ~= myHum then
+            restoreAutoRotate()
+            entanglementParryState.SavedAutoRotateHumanoid = myHum
+            entanglementParryState.SavedAutoRotateValue = myHum.AutoRotate
+            myHum.AutoRotate = false
+        end
+        entanglementParryState.FaceTurnSpeed = turnSpeed
+        entanglementParryState.FaceIsChance = spec.IsChance == true
+        entanglementParryState.FaceStartedAt = now
+        if turnSpeed >= 100 then
+            local myRoot = character:FindFirstChild("HumanoidRootPart")
+            local killerRoot = killerModel:FindFirstChild("HumanoidRootPart")
+            if myRoot and killerRoot and myRoot:IsA("BasePart") and killerRoot:IsA("BasePart") then
+                faceKillerHorizontally(myRoot, killerRoot, 0.016, turnSpeed, spec.IsChance == true)
+            end
+        end
+        entanglementParryState.FaceKiller = killerModel
+        entanglementParryState.FaceUntil = now + spec.Windup + (if spec.IsChance then 0.35 else 0.15)
+    end
+
+    -- Synchronous dispatch so UseActorAbility reaches server before Entanglement applies Helpless
+    pcall(originalFireServerConnection, Network, "UseActorAbility", "REMOTE_EVENT", spec.Ability)
+
+    local sentAt = now
+    task.delay(0.18, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+            return
+        end
+        local myActor = getActorForCharacter(character)
+        local didEnterCooldown = (type(myActor) == "table" and type(myActor.Cooldowns) == "table" and myActor.Cooldowns[spec.Ability] ~= nil)
+            or not isAbilityOffCooldown(getAbilityButton(spec.Ability))
+        local wasHelplessBlocked = (character:GetAttribute("AbilitiesDisabled") == true) and not didEnterCooldown
+
+        if wasHelplessBlocked then
+            if entanglementParryState.FaceKiller == killerModel then
+                entanglementParryState.FaceKiller = nil
+                entanglementParryState.FaceIsChance = false
+                restoreAutoRotate()
+            end
+            if (sentAt - entanglementParryState.LastNotification) >= 1.5 then
+                entanglementParryState.LastNotification = sentAt
+                notify("Entanglement Counter", spec.Ability .. " blocked by Helpless (" .. reasonLabel .. ")", 1.8)
+            end
+            return
+        end
+
+        entanglementParryState.CountersFired += 1
+        if (sentAt - entanglementParryState.LastNotification) >= 1.5 then
+            entanglementParryState.LastNotification = sentAt
+            notify("Entanglement Counter", "Used " .. spec.Ability .. " (" .. spec.ProfileKey .. ") vs 1x1x1x1 (" .. reasonLabel .. ")", 1.8)
+        end
+    end)
+
+    return true
+end
+
+local function checkIncomingEntanglementProjectiles(character, spec, profile, myRoot, killerModel, dist, swordsName)
+    if type(ProjectileReplicationModule) ~= "table" or type(ProjectileReplicationModule.Projectiles) ~= "table" then
+        return false
+    end
+
+    local myPos = myRoot.Position
+    local myVel = myRoot.AssemblyLinearVelocity
+    local flatMyVel = Vector3.new(myVel.X, 0, myVel.Z)
+    local maxTca = if spec.IgnoreDistance then 0.55 else 0.35
+
+    for uuid, proj in pairs(ProjectileReplicationModule.Projectiles) do
+        if type(proj) == "table" and proj.Running ~= false and typeof(proj.Model) == "Instance" and proj.Model.Parent ~= nil then
+            local vel = proj.InitialVelocity or proj.CurrentVelocity
+            local speed = if typeof(vel) == "Vector3" then vel.Magnitude else 0
+            local gravity = math.abs(tonumber(proj.Gravity) or 0)
+            local isEntanglementProj = proj.Model.Name == swordsName
+                or (speed >= 135 and speed <= 165 and gravity < 1)
+
+            if isEntanglementProj and typeof(vel) == "Vector3" and speed >= 50 then
+                local okPivot, pivot = pcall(function()
+                    return proj.Model:GetPivot()
+                end)
+                if okPivot and typeof(pivot) == "CFrame" then
+                    local pPos = pivot.Position
+                    local flatPVel = Vector3.new(vel.X, 0, vel.Z)
+                    if flatPVel.Magnitude > 1 then
+                        local flatPDir = flatPVel.Unit
+                        local flatRel = Vector3.new(myPos.X - pPos.X, 0, myPos.Z - pPos.Z)
+                        local along = flatRel:Dot(flatPDir)
+
+                        -- Only consider projectiles still approaching (or currently overlapping) us
+                        if along >= -1.5 and along <= (dist + 6) then
+                            local vRel = flatPVel - flatMyVel
+                            local vRelSq = vRel:Dot(vRel)
+                            local tca = if vRelSq > 1
+                                then math.clamp(flatRel:Dot(vRel) / vRelSq, 0, maxTca)
+                                else 0
+
+                            local predProj = pPos + vel * tca
+                            local predMy = myPos + flatMyVel * tca
+                            local horizErr = Vector3.new(predMy.X - predProj.X, 0, predMy.Z - predProj.Z).Magnitude
+                            local vertErr = math.abs(predMy.Y - predProj.Y)
+
+                            -- Exact direct-hit check: Swords half-width (1.5) + CollisionHitbox half-width (1.25) = 2.75 studs
+                            if horizErr <= 2.9 and vertErr <= 3.25 and hasProjectileClearPath(pPos, predProj, proj.Model) then
+                                local sigKey = "proj:" .. tostring(uuid)
+                                if tryFireEntanglementCounter(character, spec, profile, killerModel, sigKey, "direct projectile") then
+                                    return true
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function checkEntanglementWindupAnim(character, spec, profile, myRoot, killer, killerRoot, dist, animIds)
+    -- At <= 28 studs, waiting for CreateProjectile arrives too late to beat Helpless
+    -- because Swords fly at 150 studs/s (< 186ms flight time). Fire near the end
+    -- of the 0.75s windup while 1x1x1x1 is directly lined up on us.
+    if dist > 28 then
+        return false
+    end
+
+    local preFireTime = tonumber(spec.PreFireTime) or 0.50
+    local kHumanoid = killer:FindFirstChildOfClass("Humanoid")
+    local kAnimator = kHumanoid and kHumanoid:FindFirstChildOfClass("Animator")
+    if not kAnimator then
+        return false
+    end
+
+    for _, track in ipairs(kAnimator:GetPlayingAnimationTracks()) do
+        if track.IsPlaying then
+            local anim = track.Animation
+            local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+            local trackName = (anim and anim.Name ~= "" and anim.Name) or track.Name
+            local isEntAnim = (animId ~= nil and animIds[animId] == true)
+                or trackName == "Entanglement"
+            if isEntAnim
+                and track.TimePosition >= preFireTime
+                and track.TimePosition <= 0.78
+                and isDirectEntanglementWindupHit(killerRoot, myRoot) then
+                if tryFireEntanglementCounter(character, spec, profile, killer, track, "direct windup") then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function scanEntanglementProjectilesFast()
+    if not Settings.SurvivorParryEnabled then
+        return
+    end
+    local character, spec, profile = getSurvivorEntanglementCounterSpec()
+    if not character or not spec or not profile or profile.Enabled ~= true then
+        return
+    end
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not myRoot:IsA("BasePart") then
+        return
+    end
+
+    local maxRange = if spec.IgnoreDistance then 90 else math.clamp(tonumber(profile.MaxDistance) or 22, 10, 40)
+    local maxVert = if spec.IgnoreDistance then 25 else 10
+    for _, killer in ipairs(KillersFolder:GetChildren()) do
+        if is1x1x1x1Model(killer) then
+            local killerRoot = killer:FindFirstChild("HumanoidRootPart")
+            if killerRoot and killerRoot:IsA("BasePart") then
+                local dist = (killerRoot.Position - myRoot.Position).Magnitude
+                if dist <= maxRange
+                    and math.abs(killerRoot.Position.Y - myRoot.Position.Y) <= maxVert
+                    and isSurvivorCounterReady(character, spec, profile, killer) then
+                    local animIds, _, swordsName = get1xEntanglementSignatures(killer)
+                    if checkIncomingEntanglementProjectiles(character, spec, profile, myRoot, killer, dist, swordsName) then
+                        break
+                    end
+                    if checkEntanglementWindupAnim(character, spec, profile, myRoot, killer, killerRoot, dist, animIds) then
+                        break
+                    end
+                end
+            end
         end
     end
 end
 
-local function updateGUIKeybind()
-    local selectedKey = GUIKeybindElement.Value
-    if type(selectedKey) ~= "string" or selectedKey == currentGUIKeybind then
+ToolkitState.connect(RunService.RenderStepped, function(dt)
+    if genv.__ForsakenToolkitGeneration ~= executionGeneration then
         return
     end
 
-    local ok, keyCode = pcall(function()
-        return Enum.KeyCode[selectedKey]
-    end)
-    if not ok or typeof(keyCode) ~= "EnumItem" then
+    scanEntanglementProjectilesFast()
+
+    if entanglementParryState.FaceKiller == nil then
         return
     end
 
-    currentGUIKeybind = selectedKey
-    Settings.GUIKeybind = selectedKey
-    saveSettingsToDisk(false)
-    runElevated(function()
-        Window:SetToggleKey(keyCode)
-        InstructionsParagraph:SetDesc(formatConfigGuideText(selectedKey))
+    local now = os.clock()
+    local character, spec, profile = getSurvivorEntanglementCounterSpec()
+    local killer = entanglementParryState.FaceKiller
+    if not character or not spec or not profile or profile.AutoFace ~= true or not killer or killer.Parent ~= KillersFolder then
+        entanglementParryState.FaceKiller = nil
+        entanglementParryState.FaceIsChance = false
+        restoreAutoRotate()
+        return
+    end
+
+    -- For Chance, keep tracking locked onto 1x1x1x1 through the full 0.90s AimGun windup
+    -- until GunFire / GunFail / GunExplode actually triggers (capped at 1.8s).
+    if entanglementParryState.FaceIsChance then
+        local isAiming, hasEnded = isChanceAnimState(character)
+        if hasEnded then
+            entanglementParryState.FaceKiller = nil
+            entanglementParryState.FaceIsChance = false
+            restoreAutoRotate()
+            return
+        elseif isAiming and (now - entanglementParryState.FaceStartedAt) <= 1.8 and now > (entanglementParryState.FaceUntil - 0.15) then
+            entanglementParryState.FaceUntil = math.min(entanglementParryState.FaceStartedAt + 1.8, now + 0.25)
+        end
+    end
+
+    if now > entanglementParryState.FaceUntil then
+        entanglementParryState.FaceKiller = nil
+        entanglementParryState.FaceIsChance = false
+        restoreAutoRotate()
+        return
+    end
+
+    local myHum = character:FindFirstChildOfClass("Humanoid")
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    local killerRoot = killer:FindFirstChild("HumanoidRootPart")
+    if not myHum or myHum.Health <= 0 or not myRoot or not killerRoot then
+        entanglementParryState.FaceKiller = nil
+        entanglementParryState.FaceIsChance = false
+        restoreAutoRotate()
+        return
+    end
+    faceKillerHorizontally(myRoot, killerRoot, dt, profile.TurnSpeed, entanglementParryState.FaceIsChance)
+end)
+
+ToolkitState.connect(RunService.Heartbeat, function()
+    if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+        return
+    end
+    if not Settings.SurvivorParryEnabled then
+        return
+    end
+
+    local character, spec, profile = getSurvivorEntanglementCounterSpec()
+    if not character or not spec or not profile or profile.Enabled ~= true then
+        return
+    end
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not myRoot:IsA("BasePart") then
+        return
+    end
+
+    local now = os.clock()
+    if (now - entanglementParryState.LastPrune) >= 2.0 then
+        entanglementParryState.LastPrune = now
+        for sig, ts in pairs(entanglementParryState.TriggeredSignals) do
+            if (now - ts) > 2.0 then
+                entanglementParryState.TriggeredSignals[sig] = nil
+            end
+        end
+        for snd, ts in pairs(entanglementParryState.SoundStartedAt) do
+            if (now - ts) > 2.0 or typeof(snd) ~= "Instance" or snd.Parent == nil then
+                entanglementParryState.SoundStartedAt[snd] = nil
+            end
+        end
+    end
+
+    local maxRange = if spec.IgnoreDistance then 90 else math.clamp(tonumber(profile.MaxDistance) or 22, 10, 40)
+    local maxVert = if spec.IgnoreDistance then 25 else 10
+    local preFireTime = tonumber(spec.PreFireTime) or 0.50
+
+    for _, killer in ipairs(KillersFolder:GetChildren()) do
+        if is1x1x1x1Model(killer) then
+            local killerRoot = killer:FindFirstChild("HumanoidRootPart")
+            if killerRoot and killerRoot:IsA("BasePart") then
+                local dist = (killerRoot.Position - myRoot.Position).Magnitude
+                if dist <= maxRange
+                    and math.abs(killerRoot.Position.Y - myRoot.Position.Y) <= maxVert
+                    and isSurvivorCounterReady(character, spec, profile, killer) then
+                    local animIds, activateSoundIds, swordsName = get1xEntanglementSignatures(killer)
+
+                    -- Path 1: Exact launched Swords projectile trajectory + path wall check.
+                    if checkIncomingEntanglementProjectiles(character, spec, profile, myRoot, killer, dist, swordsName) then
+                        break
+                    end
+
+                    -- Path 2: Close/mid-range (<= 28 studs) late windup before Helpless applies.
+                    if dist <= 28 then
+                        if checkEntanglementWindupAnim(character, spec, profile, myRoot, killer, killerRoot, dist, animIds) then
+                            break
+                        end
+
+                        local fired = false
+                        for _, desc in ipairs(killer:GetDescendants()) do
+                            if desc:IsA("Sound") and desc.IsPlaying then
+                                local sId = normalizeAssetId(desc.SoundId)
+                                local isEntSound = (sId ~= nil and activateSoundIds[sId] == true)
+                                    or desc.Name == "EntanglementActivate"
+                                if isEntSound then
+                                    local startedAt = entanglementParryState.SoundStartedAt[desc]
+                                    if not startedAt then
+                                        startedAt = now - desc.TimePosition
+                                        entanglementParryState.SoundStartedAt[desc] = startedAt
+                                    end
+                                    local elapsed = now - startedAt
+                                    if elapsed >= preFireTime
+                                        and elapsed <= 0.78
+                                        and isDirectEntanglementWindupHit(killerRoot, myRoot) then
+                                        if tryFireEntanglementCounter(character, spec, profile, killer, desc, "direct windup sound") then
+                                            fired = true
+                                            break
+                                        end
+                                    end
+                                end
+                            end
+                        end
+
+                        if fired then
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local lastLabelTexts = {}
+local function setStatusLabel(label, key, text)
+    if lastLabelTexts[key] ~= text then
+        local ok = runElevated(function()
+            if not Library.Unloaded then
+                label:SetText(text)
+            end
+        end)
+        if ok then
+            lastLabelTexts[key] = text
+        end
+    end
+end
+
+-- Slasher Gashing Wound Parry (Two Time backstab punish):
+-- When playing Slasher and a Two Time behind/flanking your back begins a Stab
+-- or Crouch Lunge within GashingWoundRange, Slasher turns directly onto the
+-- Two Time (converting the backstab into a non-stunning front hit) and fires
+-- GashingWound while tracking them through the 0.333s startup lunge.
+local SLASHER_VARIANTS = {
+    Slasher = true,
+    SlasherMasked = true,
+    SlasherSwift = true,
+    ["!Slasher_FRIDAY"] = true,
+    Jason = true,
+}
+
+local GASHING_WOUND_GRAB_ANIM_ID = "101736016625776"
+local TWO_TIME_CROUCH_LUNGE_ANIM_IDS = {
+    ["89448354637442"] = true,  -- LungeStart
+    ["115194624791339"] = true, -- LungeLoop
+}
+local TWO_TIME_CROUCH_STAB_SOUND_IDS = {
+    ["101489994047160"] = true, -- CrouchStab
+}
+local GUEST_CHARGE_ANIM_IDS = {
+    ["106014898528300"] = true, -- Guest1337 base Charge
+}
+local GUEST_CHARGE_SOUND_IDS = {
+    ["126814334954192"] = true, -- Guest1337 base ChargingStart
+}
+
+local gashingWoundState = {
+    LastParryTime = 0,
+    LastNotification = 0,
+    ParriesFired = 0,
+    LastSourceLabel = nil,
+    TriggeredSignals = {},
+    FaceTarget = nil,
+    FaceUntil = 0,
+    FaceTurnSpeed = 100,
+    ParryStartPos = nil,
+    SavedAutoRotateHumanoid = nil,
+    SavedAutoRotateValue = nil,
+    SavedShiftLockCharacter = nil,
+    SavedDisableShiftLockValue = nil,
+    SavedRotationType = nil,
+    LastVeeSk8At = {},
+    VeeCommitSince = {},
+    TargetKinematics = {},
+    LastPrune = 0,
+}
+
+local function restoreGashingWoundAutoRotate()
+    local hum = gashingWoundState.SavedAutoRotateHumanoid
+    local prevVal = gashingWoundState.SavedAutoRotateValue
+    gashingWoundState.SavedAutoRotateHumanoid = nil
+    gashingWoundState.SavedAutoRotateValue = nil
+    if hum and hum.Parent and type(prevVal) == "boolean" then
+        pcall(function()
+            hum.AutoRotate = prevVal
+        end)
+    end
+
+    local char = gashingWoundState.SavedShiftLockCharacter
+    local prevLock = gashingWoundState.SavedDisableShiftLockValue
+    gashingWoundState.SavedShiftLockCharacter = nil
+    gashingWoundState.SavedDisableShiftLockValue = nil
+    if char and char.Parent then
+        pcall(function()
+            char:SetAttribute("DisableShiftLockMovement", prevLock)
+        end)
+    end
+
+    local prevRotType = gashingWoundState.SavedRotationType
+    gashingWoundState.SavedRotationType = nil
+    if prevRotType ~= nil then
+        pcall(function()
+            UserSettings():GetService("UserGameSettings").RotationType = prevRotType
+        end)
+    end
+end
+
+function gashingWoundState.applyTurnLock(character, myHum)
+    if myHum then
+        if gashingWoundState.SavedAutoRotateHumanoid ~= myHum then
+            local prevHum = gashingWoundState.SavedAutoRotateHumanoid
+            local prevVal = gashingWoundState.SavedAutoRotateValue
+            if prevHum and prevHum.Parent and type(prevVal) == "boolean" then
+                pcall(function()
+                    prevHum.AutoRotate = prevVal
+                end)
+            end
+            gashingWoundState.SavedAutoRotateHumanoid = myHum
+            gashingWoundState.SavedAutoRotateValue = myHum.AutoRotate
+        end
+        myHum.AutoRotate = false
+    end
+
+    if character then
+        if gashingWoundState.SavedShiftLockCharacter ~= character then
+            local prevChar = gashingWoundState.SavedShiftLockCharacter
+            local prevLock = gashingWoundState.SavedDisableShiftLockValue
+            if prevChar and prevChar.Parent then
+                pcall(function()
+                    prevChar:SetAttribute("DisableShiftLockMovement", prevLock)
+                end)
+            end
+            gashingWoundState.SavedShiftLockCharacter = character
+            gashingWoundState.SavedDisableShiftLockValue = character:GetAttribute("DisableShiftLockMovement")
+        end
+        if character:GetAttribute("DisableShiftLockMovement") ~= true then
+            character:SetAttribute("DisableShiftLockMovement", true)
+        end
+    end
+
+    pcall(function()
+        local ugs = UserSettings():GetService("UserGameSettings")
+        if gashingWoundState.SavedRotationType == nil then
+            gashingWoundState.SavedRotationType = ugs.RotationType
+        end
+        if ugs.RotationType ~= Enum.RotationType.MovementRelative then
+            ugs.RotationType = Enum.RotationType.MovementRelative
+        end
     end)
 end
 
+local function resetGashingWoundState()
+    table.clear(gashingWoundState.TriggeredSignals)
+    table.clear(gashingWoundState.LastVeeSk8At)
+    table.clear(gashingWoundState.VeeCommitSince)
+    table.clear(gashingWoundState.TargetKinematics)
+    gashingWoundState.FaceTarget = nil
+    gashingWoundState.FaceUntil = 0
+    gashingWoundState.ParryStartPos = nil
+    restoreGashingWoundAutoRotate()
+end
+
+local function isSlasherCharacter(character)
+    return character ~= nil
+        and character.Parent == KillersFolder
+        and SLASHER_VARIANTS[character.Name] == true
+end
+
+local function isSlasherGashingWoundReady(character)
+    if not isSlasherCharacter(character) then
+        return false
+    end
+    if (os.clock() - gashingWoundState.LastParryTime) < 1.2 then
+        return false
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+    if character:GetAttribute("Ragdolling") == true
+        or character:GetAttribute("Stunned") == true
+        or character:GetAttribute("AbilitiesDisabled") == true then
+        return false
+    end
+    if type(StatusesModule) == "table" then
+        local current = StatusesModule.CurrentStatuses
+        if type(current) == "table" and type(current[LocalPlayer]) == "table" then
+            if current[LocalPlayer].Stunned ~= nil or current[LocalPlayer].Helpless ~= nil then
+                return false
+            end
+        end
+    end
+    local myActor = getActorForCharacter(character)
+    if type(myActor) == "table" and type(myActor.Cooldowns) == "table" and myActor.Cooldowns.GashingWound ~= nil then
+        return false
+    end
+    return isAbilityOffCooldown(getAbilityButton("GashingWound"))
+end
+
+local function isPlayingGashingWoundGrab(character)
+    local hum = character and character:FindFirstChildOfClass("Humanoid")
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        return false
+    end
+    local grabIds = { [GASHING_WOUND_GRAB_ANIM_ID] = true }
+    local myActor = getActorForCharacter(character)
+    local gwAnim = myActor and myActor.Config and myActor.Config.Animations and myActor.Config.Animations.GashingWound
+    if type(gwAnim) == "table" and type(gwAnim.KillerRig) == "string" then
+        local norm = normalizeAssetId(gwAnim.KillerRig)
+        if norm then
+            grabIds[norm] = true
+        end
+    end
+    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        if track.IsPlaying and track.Animation then
+            local norm = normalizeAssetId(track.Animation.AnimationId)
+            if norm and grabIds[norm] then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function isTwoTimeCrouchStabSignal(twoTimeModel, signalObj, assetId)
+    if twoTimeModel and twoTimeModel:GetAttribute("Crouching") == true then
+        return true
+    end
+    if typeof(signalObj) == "Instance" then
+        if signalObj:IsA("Sound") then
+            if signalObj.Name == "CrouchStab" or (assetId and TWO_TIME_CROUCH_STAB_SOUND_IDS[assetId]) then
+                return true
+            end
+        elseif signalObj:IsA("AnimationTrack") then
+            local anim = signalObj.Animation
+            local name = (anim and anim.Name ~= "" and anim.Name) or signalObj.Name
+            if name == "LungeStart" or name == "LungeLoop" or (assetId and TWO_TIME_CROUCH_LUNGE_ANIM_IDS[assetId]) then
+                return true
+            end
+        end
+    end
+    local actor = getActorForCharacter(twoTimeModel)
+    local cfg = type(actor) == "table" and actor.Config or nil
+    if type(cfg) == "table" and assetId then
+        if type(cfg.Animations) == "table" then
+            if normalizeAssetId(cfg.Animations.LungeStart) == assetId
+                or normalizeAssetId(cfg.Animations.LungeLoop) == assetId then
+                return true
+            end
+        end
+        if type(cfg.Sounds) == "table" and normalizeAssetId(cfg.Sounds.CrouchStab) == assetId then
+            return true
+        end
+    end
+    return false
+end
+
+local function getGWProfile(targetName)
+    local prof = Settings.GashingWoundProfiles and Settings.GashingWoundProfiles[targetName]
+    if type(prof) ~= "table" then
+        prof = cloneDefaultGashingWoundProfile(targetName)
+        Settings.GashingWoundProfiles[targetName] = prof
+    end
+    return prof
+end
+
+local function isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof)
+    if not twoTimeModel or twoTimeModel.Parent ~= SurvivorsFolder or twoTimeModel.Name ~= "TwoTime" then
+        return false
+    end
+    local tRoot = twoTimeModel:FindFirstChild("HumanoidRootPart")
+    local tHum = twoTimeModel:FindFirstChildOfClass("Humanoid")
+    if not tRoot or not tRoot:IsA("BasePart") or not tHum or tHum.Health <= 0 then
+        return false
+    end
+
+    local standRange = math.clamp(tonumber(prof.StandingRange) or 12, 4, 30)
+    local crouchRange = math.clamp(tonumber(prof.CrouchRange) or 28, 10, 35)
+    local maxRange = if isCrouchStab then math.max(standRange, crouchRange) else standRange
+
+    local myPos = myRoot.Position
+    local tPos = tRoot.Position
+    local dist = (tPos - myPos).Magnitude
+    if dist > maxRange or math.abs(tPos.Y - myPos.Y) > 9 then
+        return false
+    end
+
+    local flatToTwoTime = Vector3.new(tPos.X - myPos.X, 0, tPos.Z - myPos.Z)
+    local myLook = Vector3.new(myRoot.CFrame.LookVector.X, 0, myRoot.CFrame.LookVector.Z)
+    if flatToTwoTime.Magnitude > 0.1 and myLook.Magnitude > 0.05 then
+        local toTwoTimeDir = flatToTwoTime.Unit
+        local myLookDir = myLook.Unit
+        local tLook = Vector3.new(tRoot.CFrame.LookVector.X, 0, tRoot.CFrame.LookVector.Z)
+
+        if isCrouchStab then
+            if dist > 6.5 and tLook.Magnitude > 0.05 then
+                local tDir = tLook.Unit
+                local toKiller = -toTwoTimeDir
+                local aimDot = tDir:Dot(toKiller)
+                if aimDot < 0.35 then
+                    return false
+                end
+                local flatToKiller = Vector3.new(myPos.X - tPos.X, 0, myPos.Z - tPos.Z)
+                local fwd = flatToKiller:Dot(tDir)
+                local lat = (flatToKiller - tDir * math.max(0, fwd)).Magnitude
+                if lat > 7.5 then
+                    return false
+                end
+            end
+        else
+            local backDot = myLookDir:Dot(toTwoTimeDir)
+            if backDot > 0.45 then
+                return false
+            end
+            if dist > 5.5 and tLook.Magnitude > 0.05 then
+                if tLook.Unit:Dot(-toTwoTimeDir) < 0.2 then
+                    return false
+                end
+            end
+        end
+    end
+
+    return hasLineOfSight(tPos, myPos)
+end
+
+local function isGuestChargeInRange(guestModel, myRoot, prof)
+    if not guestModel or guestModel.Parent ~= SurvivorsFolder or guestModel.Name ~= "Guest1337" then
+        return false
+    end
+    local gRoot = guestModel:FindFirstChild("HumanoidRootPart")
+    local gHum = guestModel:FindFirstChildOfClass("Humanoid")
+    if not gRoot or not gRoot:IsA("BasePart") or not gHum or gHum.Health <= 0 then
+        return false
+    end
+    local minRange = math.clamp(tonumber(prof.MinChargeRange) or 18, 0, 30)
+    local maxRange = math.clamp(tonumber(prof.ChargeRange) or 24, 6, 45)
+    local myPos = myRoot.Position
+    local gPos = gRoot.Position
+    local dist = (gPos - myPos).Magnitude
+    -- Skip if Guest is too close (would push Slasher before Gashing Wound's 0.333s startup hits)
+    if dist < minRange or dist > maxRange or math.abs(gPos.Y - myPos.Y) > 9 then
+        return false
+    end
+    -- Triggers from ANY direction (360°) around Slasher so Charge cannot hit the killer
+    return hasLineOfSight(gPos, myPos)
+end
+
+local function dispatchGashingWoundCounter(character, myRoot, targetModel, triggerSignal, turnSpeed, notifyTitleText)
+    local now = os.clock()
+    local prev = gashingWoundState.TriggeredSignals[triggerSignal]
+    if prev and (now - prev) < 1.5 then
+        return false
+    end
+
+    gashingWoundState.TriggeredSignals[triggerSignal] = now
+    gashingWoundState.LastParryTime = now
+    gashingWoundState.ParriesFired += 1
+    gashingWoundState.LastSourceLabel = notifyTitleText
+
+    local clampedSpeed = math.clamp(tonumber(turnSpeed) or 100, 1, 100)
+    local myHum = character:FindFirstChildOfClass("Humanoid")
+    gashingWoundState.applyTurnLock(character, myHum)
+    gashingWoundState.ParryStartPos = myRoot.Position
+
+    local tRoot = targetModel:FindFirstChild("HumanoidRootPart")
+    if tRoot and tRoot:IsA("BasePart") then
+        local tPos, tVel = gashingWoundState.sampleTargetKinematics(targetModel)
+        if targetModel.Name == "Veeronica" then
+            gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, 0.016, tPos, tVel)
+        end
+        faceKillerHorizontally(myRoot, tRoot, 0.016, clampedSpeed, true, tVel, tPos)
+    end
+    gashingWoundState.FaceTarget = targetModel
+    gashingWoundState.FaceTurnSpeed = clampedSpeed
+    gashingWoundState.FaceUntil = now + 0.52
+
+    -- Dispatch synchronously on frame 0
+    pcall(originalFireServerConnection, Network, "UseActorAbility", "REMOTE_EVENT", "GashingWound")
+
+    if (now - gashingWoundState.LastNotification) >= 1.5 then
+        gashingWoundState.LastNotification = now
+        notify("Gashing Wound Parry", notifyTitleText, 1.8)
+    end
+
+    return true
+end
+
+tryGashingWoundOnTwoTime = function(twoTimeModel, triggerSignal, reasonLabel, isCrouchStabHint)
+    if not Settings.GashingWoundParry then
+        return false
+    end
+    local prof = getGWProfile("Two Time")
+    if prof.Enabled ~= true then
+        return false
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
+        return false
+    end
+
+    local isCrouchStab = isCrouchStabHint == true
+        or isTwoTimeCrouchStabSignal(twoTimeModel, triggerSignal, nil)
+    if not isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof) then
+        return false
+    end
+
+    local finalLabel = if isCrouchStab then ("Two Time (crouch " .. reasonLabel .. ")") else ("Two Time (" .. reasonLabel .. ")")
+    return dispatchGashingWoundCounter(character, myRoot, twoTimeModel, triggerSignal, prof.TurnSpeed, finalLabel)
+end
+
+local function tryGashingWoundOnGuestCharge(guestModel, triggerSignal, reasonLabel)
+    if not Settings.GashingWoundParry then
+        return false
+    end
+    local prof = getGWProfile("Guest")
+    if prof.Enabled ~= true then
+        return false
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
+        return false
+    end
+    if not isGuestChargeInRange(guestModel, myRoot, prof) then
+        return false
+    end
+
+    return dispatchGashingWoundCounter(character, myRoot, guestModel, triggerSignal, prof.TurnSpeed, "Guest Charge (" .. reasonLabel .. ")")
+end
+
+gashingWoundState.VeeSk8AnimsLoaded = false
+gashingWoundState.VeeSk8AnimIds = {}
+
+function gashingWoundState.loadVeeronicaSk8Anims()
+    if gashingWoundState.VeeSk8AnimsLoaded then
+        return
+    end
+    gashingWoundState.VeeSk8AnimsLoaded = true
+
+    local sk8Keys = {
+        Sk8Start = true,
+        Sk8Skating = true,
+        Sk8Speedup = true,
+        Sk8Trick1 = true,
+        Sk8Trick2 = true,
+        Sk8Trick3 = true,
+        Sk8TrickLand = true,
+        Sk8LandLight = true,
+        Sk8LandMid = true,
+        Sk8LandHigh = true,
+    }
+    local function scanCfg(cfgScript)
+        if not cfgScript or not cfgScript:IsA("ModuleScript") then
+            return
+        end
+        local ok, cfg = safeRequire(cfgScript)
+        if not ok or type(cfg) ~= "table" or type(cfg.Animations) ~= "table" then
+            return
+        end
+        for k, val in pairs(cfg.Animations) do
+            if type(k) == "string" and (sk8Keys[k] or string.find(string.lower(k), "sk8", 1, true)) then
+                collectStunAssetIds(val, gashingWoundState.VeeSk8AnimIds, true)
+            end
+        end
+    end
+
+    local assets = ReplicatedStorage:FindFirstChild("Assets")
+    local survAssets = assets and assets:FindFirstChild("Survivors")
+    local veeFolder = survAssets and survAssets:FindFirstChild("Veeronica")
+    if veeFolder then
+        scanCfg(veeFolder:FindFirstChild("Config"))
+    end
+    local skins = assets and assets:FindFirstChild("Skins")
+    local survSkins = skins and skins:FindFirstChild("Survivors")
+    local veeSkins = survSkins and survSkins:FindFirstChild("Veeronica")
+    if veeSkins then
+        for _, skin in ipairs(veeSkins:GetChildren()) do
+            scanCfg(skin:FindFirstChild("Config"))
+        end
+    end
+end
+
+function gashingWoundState.isVeeronicaSk8Track(track)
+    if not track or not track.IsPlaying then
+        return false
+    end
+    gashingWoundState.loadVeeronicaSk8Anims()
+    local anim = track.Animation
+    local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+    if animId and gashingWoundState.VeeSk8AnimIds[animId] then
+        return true
+    end
+    local name = (anim and anim.Name ~= "" and anim.Name) or track.Name
+    if type(name) == "string" then
+        local lower = string.lower(name)
+        if string.find(lower, "sk8", 1, true) or string.find(lower, "skate", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+function gashingWoundState.suppressKnockback(myRoot, targetPos, keepPct)
+    if not myRoot or not myRoot:IsA("BasePart") then
+        return
+    end
+    local keepScale = math.clamp((tonumber(keepPct) or 55) / 100, 0, 1)
+    if keepScale >= 0.99 then
+        return
+    end
+    local maxSlide = if keepScale <= 0.01 then 0 else (1.0 + keepScale * 5.5)
+    local maxAwaySpeed = if keepScale <= 0.01 then 0 else (4.0 + keepScale * 36.0)
+
+    local myPos = myRoot.Position
+    local awayDir = Vector3.zero
+    if typeof(targetPos) == "Vector3" then
+        local flatAway = Vector3.new(myPos.X - targetPos.X, 0, myPos.Z - targetPos.Z)
+        if flatAway.Magnitude > 0.05 then
+            awayDir = flatAway.Unit
+        end
+    end
+
+    local startPos = gashingWoundState.ParryStartPos
+    local slidAway = 0
+    if startPos and awayDir.Magnitude > 0.5 then
+        slidAway = Vector3.new(myPos.X - startPos.X, 0, myPos.Z - startPos.Z):Dot(awayDir)
+    end
+    local reachedSlideCap = (keepScale <= 0.01) or (slidAway >= maxSlide)
+
+    for _, child in ipairs(myRoot:GetChildren()) do
+        if child:IsA("LinearVelocity") then
+            if reachedSlideCap then
+                pcall(function()
+                    child:Destroy()
+                end)
+            elseif child:GetAttribute("__FT_SoftKBDamped") ~= true then
+                child:SetAttribute("__FT_SoftKBDamped", true)
+                pcall(function()
+                    if child.VelocityConstraintMode == Enum.VelocityConstraintMode.Line then
+                        child.LineVelocity = child.LineVelocity * keepScale
+                    elseif child.VelocityConstraintMode == Enum.VelocityConstraintMode.Vector then
+                        child.VectorVelocity = child.VectorVelocity * keepScale
+                    elseif child.VelocityConstraintMode == Enum.VelocityConstraintMode.Plane then
+                        child.PlaneVelocity = child.PlaneVelocity * keepScale
+                    end
+                end)
+            end
+        elseif child:IsA("BodyVelocity") then
+            if reachedSlideCap then
+                pcall(function()
+                    child:Destroy()
+                end)
+            elseif child:GetAttribute("__FT_SoftKBDamped") ~= true then
+                child:SetAttribute("__FT_SoftKBDamped", true)
+                pcall(function()
+                    child.Velocity = child.Velocity * keepScale
+                end)
+            end
+        elseif child:IsA("BodyForce") or child:IsA("VectorForce") then
+            if reachedSlideCap then
+                pcall(function()
+                    child:Destroy()
+                end)
+            elseif child:GetAttribute("__FT_SoftKBDamped") ~= true then
+                child:SetAttribute("__FT_SoftKBDamped", true)
+                pcall(function()
+                    child.Force = child.Force * keepScale
+                end)
+            end
+        elseif child:IsA("BodyPosition") then
+            if reachedSlideCap then
+                pcall(function()
+                    child:Destroy()
+                end)
+            end
+        end
+    end
+
+    local vel = myRoot.AssemblyLinearVelocity
+    local flatVel = Vector3.new(vel.X, 0, vel.Z)
+    local newFlat = flatVel
+    if awayDir.Magnitude > 0.5 then
+        local awaySpeed = flatVel:Dot(awayDir)
+        if awaySpeed > 0 then
+            local targetAway = if reachedSlideCap then 0 else math.min(awaySpeed, maxAwaySpeed)
+            if targetAway < awaySpeed then
+                newFlat = flatVel - awayDir * (awaySpeed - targetAway)
+            end
+        end
+    elseif flatVel.Magnitude > maxAwaySpeed then
+        newFlat = if reachedSlideCap then Vector3.zero else flatVel.Unit * maxAwaySpeed
+    end
+
+    local maxY = if keepScale <= 0.01 then 2 else (4 + keepScale * 8)
+    local newY = if vel.Y > maxY then maxY else vel.Y
+    if (newFlat - flatVel).Magnitude > 0.05 or newY ~= vel.Y then
+        myRoot.AssemblyLinearVelocity = Vector3.new(newFlat.X, newY, newFlat.Z)
+    end
+end
+
+function gashingWoundState.sampleTargetKinematics(targetModel)
+    if not targetModel or targetModel.Parent ~= SurvivorsFolder then
+        return nil, Vector3.zero
+    end
+    local qh = targetModel:HasTag("Replicating") and targetModel:FindFirstChild("QueryHitbox")
+    local tRoot = targetModel:FindFirstChild("HumanoidRootPart") or targetModel.PrimaryPart
+    local posPart = if qh and qh:IsA("BasePart") then qh else tRoot
+    if not posPart or not posPart:IsA("BasePart") then
+        return nil, Vector3.zero
+    end
+
+    local now = os.clock()
+    local pos = posPart.Position
+    local rec = gashingWoundState.TargetKinematics[targetModel]
+    if not rec then
+        rec = {
+            P0 = pos,
+            T0 = now,
+            P1 = pos,
+            T1 = now,
+            Vel = Vector3.zero,
+            Pos = pos,
+        }
+        gashingWoundState.TargetKinematics[targetModel] = rec
+    else
+        local elapsed = now - rec.T1
+        local stepDist = (pos - rec.P1).Magnitude
+        if elapsed > 0.35 or stepDist > 20 then
+            rec.P0 = pos
+            rec.T0 = now
+            rec.P1 = pos
+            rec.T1 = now
+            rec.Vel = Vector3.zero
+        elseif elapsed >= 0.045 and stepDist > 0.01 then
+            rec.P0 = rec.P1
+            rec.T0 = rec.T1
+            rec.P1 = pos
+            rec.T1 = now
+            local win = math.max(rec.T1 - rec.T0, 0.04)
+            local rawVel = (rec.P1 - rec.P0) / win
+            if rawVel.Magnitude > 85 then
+                rawVel = rawVel.Unit * 85
+            end
+            rec.Vel = rec.Vel:Lerp(rawVel, 0.65)
+        elseif elapsed > 0.16 and stepDist <= 0.01 then
+            rec.Vel = Vector3.zero
+        end
+        rec.Pos = pos
+    end
+
+    local vel = rec.Vel
+    if vel.Magnitude < 2 and tRoot and tRoot:IsA("BasePart") and tRoot.AssemblyLinearVelocity.Magnitude > vel.Magnitude then
+        vel = tRoot.AssemblyLinearVelocity
+    end
+    return pos, vel
+end
+
+function gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, dt, trackedPos, trackedVel)
+    if not character or not myRoot or not tRoot or isPlayingGashingWoundGrab(character) then
+        return
+    end
+    local prof = getGWProfile("Veeronica")
+    local myPos = myRoot.Position
+    local tPos = if typeof(trackedPos) == "Vector3" then trackedPos else tRoot.Position
+    if prof.AntiBump ~= false then
+        gashingWoundState.suppressKnockback(myRoot, tPos, prof.KnockbackKeep)
+    end
+    local tVel = if typeof(trackedVel) == "Vector3" then trackedVel else tRoot.AssemblyLinearVelocity
+    local tLead = Vector3.new(tVel.X, 0, tVel.Z) * 0.055
+    if tLead.Magnitude > 2.2 then
+        tLead = tLead.Unit * 2.2
+    end
+    local aimPos = tPos + tLead
+    local flatDelta = Vector3.new(aimPos.X - myPos.X, 0, aimPos.Z - myPos.Z)
+    local flatDist = flatDelta.Magnitude
+    if prof.AntiBump == false then
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        if myHum and flatDist > 2.0 and flatDist <= 24 then
+            pcall(function()
+                myHum:Move(flatDelta.Unit, false)
+            end)
+        end
+    end
+
+    if prof.TeleportToTarget ~= true then
+        return
+    end
+
+    if flatDist > 3.5 and flatDist <= 20 and math.abs(tPos.Y - myPos.Y) <= 5.5 then
+        local dir = flatDelta.Unit
+        local step = math.min(flatDist - 3.0, math.max(1.8, (dt or 0.016) * 120))
+        local nextPos = Vector3.new(myPos.X + dir.X * step, myPos.Y, myPos.Z + dir.Z * step)
+        if hasLineOfSight(myPos, nextPos) then
+            myRoot.CFrame = CFrame.new(nextPos) * myRoot.CFrame.Rotation
+        end
+    end
+end
+
+function gashingWoundState.isVeeronicaSkating(veeModel, animator)
+    if not veeModel or veeModel.Parent ~= SurvivorsFolder or veeModel.Name ~= "Veeronica" then
+        return false
+    end
+    local vRoot = veeModel:FindFirstChild("HumanoidRootPart") or veeModel.PrimaryPart
+    if vRoot and vRoot:FindFirstChild("S8VFX") then
+        gashingWoundState.LastVeeSk8At[veeModel] = os.clock()
+        return true
+    end
+    local skateboard = veeModel:FindFirstChild("Skateboard")
+    if skateboard and skateboard:IsA("BasePart") and skateboard.Transparency < 0.5 then
+        gashingWoundState.LastVeeSk8At[veeModel] = os.clock()
+        return true
+    end
+    if not animator then
+        local hum = veeModel:FindFirstChildOfClass("Humanoid")
+        animator = hum and hum:FindFirstChildOfClass("Animator")
+    end
+    if animator then
+        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            if gashingWoundState.isVeeronicaSk8Track(track) then
+                gashingWoundState.LastVeeSk8At[veeModel] = os.clock()
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function gashingWoundState.isVeeronicaBumpOrPhaseThreat(veeModel, myRoot, prof)
+    if not veeModel or veeModel.Parent ~= SurvivorsFolder or veeModel.Name ~= "Veeronica" then
+        return false
+    end
+    local vRoot = veeModel:FindFirstChild("HumanoidRootPart")
+    local vHum = veeModel:FindFirstChildOfClass("Humanoid")
+    if not vRoot or not vRoot:IsA("BasePart") or not vHum or vHum.Health <= 0 then
+        return false
+    end
+
+    local trackedPos, trackedVel = gashingWoundState.sampleTargetKinematics(veeModel)
+    local baseRange = math.clamp(tonumber(prof.BumpRange) or 16, 6, 35)
+    local myPos = myRoot.Position
+    local vPos = trackedPos or vRoot.Position
+    local dist = (vPos - myPos).Magnitude
+    if math.abs(vPos.Y - myPos.Y) > 9 then
+        return false
+    end
+
+    local flatToMe = Vector3.new(myPos.X - vPos.X, 0, myPos.Z - vPos.Z)
+    local flatDir = if flatToMe.Magnitude > 0.01 then flatToMe.Unit else Vector3.zero
+    local flatTargetVel = Vector3.new(trackedVel.X, 0, trackedVel.Z)
+    local targetClosingSpeed = flatTargetVel:Dot(flatDir)
+    local lookFlat = Vector3.new(vRoot.CFrame.LookVector.X, 0, vRoot.CFrame.LookVector.Z)
+    local lookDot = if lookFlat.Magnitude > 0.01 then lookFlat.Unit:Dot(flatDir) else -1
+    local commitDot = if flatTargetVel.Magnitude >= 8 then flatTargetVel.Unit:Dot(flatDir) else lookDot
+
+    local now = os.clock()
+    local isStraightCommit = targetClosingSpeed >= 24 and commitDot >= 0.88
+    if isStraightCommit then
+        if gashingWoundState.VeeCommitSince[veeModel] == nil then
+            gashingWoundState.VeeCommitSince[veeModel] = now
+        end
+    else
+        gashingWoundState.VeeCommitSince[veeModel] = nil
+    end
+
+    local effectiveRange = baseRange
+    if prof.SmartLead == true and isStraightCommit then
+        local committedFor = now - (gashingWoundState.VeeCommitSince[veeModel] or now)
+        if committedFor >= 0.10 then
+            -- Use Veeronica's speed ONLY (Slasher stops during Gashing Wound) with tight cone & 17.5-stud cap
+            effectiveRange = math.max(baseRange, math.min(17.5, 5.5 + targetClosingSpeed * 0.30))
+        end
+    end
+
+    if dist > effectiveRange then
+        return false
+    end
+
+    -- Close point-blank range triggers regardless of angle; mid/far skating requires firmly approaching Slasher
+    if dist > math.min(baseRange, 8.5) and (targetClosingSpeed < 10 or commitDot < 0.60) then
+        return false
+    end
+
+    return hasLineOfSight(vPos, myPos)
+end
+
+function gashingWoundState.tryOnVeeronica(veeModel, reasonLabel, animator)
+    if not Settings.GashingWoundParry then
+        return false
+    end
+    local prof = getGWProfile("Veeronica")
+    if prof.Enabled ~= true then
+        return false
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
+        return false
+    end
+    local skating = gashingWoundState.isVeeronicaSkating(veeModel, animator)
+    if not skating then
+        local lastSk8 = gashingWoundState.LastVeeSk8At[veeModel]
+        local vRoot = veeModel and veeModel:FindFirstChild("HumanoidRootPart")
+        local bumpContactGrace = lastSk8 ~= nil
+            and (os.clock() - lastSk8) <= 0.15
+            and vRoot ~= nil
+            and (vRoot.Position - myRoot.Position).Magnitude <= 8.5
+        if not bumpContactGrace then
+            return false
+        end
+    end
+    if not gashingWoundState.isVeeronicaBumpOrPhaseThreat(veeModel, myRoot, prof) then
+        return false
+    end
+
+    return dispatchGashingWoundCounter(character, myRoot, veeModel, veeModel, prof.TurnSpeed, "Veeronica (" .. reasonLabel .. ")")
+end
+
+local function isGuestChargeSound(sound, sourceSurvivor, soundId)
+    if (soundId and GUEST_CHARGE_SOUND_IDS[soundId]) or sound.Name == "ChargingStart" then
+        return true
+    end
+    if sourceSurvivor and sourceSurvivor.Name == "Guest1337" then
+        local actor = getActorForCharacter(sourceSurvivor)
+        local cs = actor and actor.Config and actor.Config.Sounds and actor.Config.Sounds.ChargingStart
+        if type(cs) == "string" and soundId and normalizeAssetId(cs) == soundId then
+            return true
+        end
+    end
+    return false
+end
+
+local function isGuestChargeTrack(surv, track)
+    if not surv or surv.Name ~= "Guest1337" or not track or not track.IsPlaying then
+        return false
+    end
+    local anim = track.Animation
+    local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+    if animId and GUEST_CHARGE_ANIM_IDS[animId] then
+        return true
+    end
+    local actor = getActorForCharacter(surv)
+    local chargeAnim = actor and actor.Config and actor.Config.Animations and actor.Config.Animations.Charge
+    if type(chargeAnim) == "string" and animId and normalizeAssetId(chargeAnim) == animId then
+        return true
+    end
+    local name = (anim and anim.Name ~= "" and anim.Name) or track.Name
+    if type(name) == "string" and string.find(string.lower(name), "charge", 1, true) then
+        return true
+    end
+    return false
+end
+
+tryGashingWoundFromSound = function(sound, sourceSurvivor, soundId)
+    if not Settings.GashingWoundParry then
+        return false
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
+        return false
+    end
+
+    -- 1. Guest 1337 Charge sound (360° any direction)
+    if isGuestChargeSound(sound, sourceSurvivor, soundId) then
+        if sourceSurvivor and sourceSurvivor.Name == "Guest1337" then
+            return tryGashingWoundOnGuestCharge(sourceSurvivor, sound, "sound")
+        end
+        local soundPos = if sound.Parent and sound.Parent:IsA("BasePart") then sound.Parent.Position else nil
+        local bestGuest = nil
+        local bestDist = math.huge
+        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+            if surv.Name == "Guest1337" then
+                local sRoot = surv:FindFirstChild("HumanoidRootPart")
+                if sRoot and sRoot:IsA("BasePart") then
+                    local dSound = if soundPos then (sRoot.Position - soundPos).Magnitude else 0
+                    local dMe = (sRoot.Position - myRoot.Position).Magnitude
+                    if (not soundPos or dSound <= 14) and dMe < bestDist then
+                        bestDist = dMe
+                        bestGuest = surv
+                    end
+                end
+            end
+        end
+        if bestGuest then
+            return tryGashingWoundOnGuestCharge(bestGuest, sound, "sound")
+        end
+        return false
+    end
+
+    -- 2. Two Time stab / crouch-stab sound
+    loadSurvivorStunSignatures("TwoTime")
+    local info = soundId and survivorStunSoundIds[soundId] or nil
+    local rule = SURVIVOR_STUN_RULES.TwoTime
+    local isTwoTimeSound = (info ~= nil and info.Family == "TwoTime")
+        or (rule ~= nil and rule.Sounds[sound.Name] == true)
+    if not isTwoTimeSound then
+        return false
+    end
+
+    if sourceSurvivor and sourceSurvivor.Name == "TwoTime" then
+        local isCrouch = isTwoTimeCrouchStabSignal(sourceSurvivor, sound, soundId)
+        return tryGashingWoundOnTwoTime(sourceSurvivor, sound, "sound", isCrouch)
+    end
+
+    local soundPos = if sound.Parent and sound.Parent:IsA("BasePart") then sound.Parent.Position else nil
+    local bestTwoTime = nil
+    local bestDist = math.huge
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        if surv.Name == "TwoTime" then
+            local sRoot = surv:FindFirstChild("HumanoidRootPart")
+            if sRoot and sRoot:IsA("BasePart") then
+                local dSound = if soundPos then (sRoot.Position - soundPos).Magnitude else 0
+                local dMe = (sRoot.Position - myRoot.Position).Magnitude
+                if (not soundPos or dSound <= 14) and dMe < bestDist then
+                    bestDist = dMe
+                    bestTwoTime = surv
+                end
+            end
+        end
+    end
+
+    if bestTwoTime then
+        local isCrouch = isTwoTimeCrouchStabSignal(bestTwoTime, sound, soundId)
+        return tryGashingWoundOnTwoTime(bestTwoTime, sound, "sound", isCrouch)
+    end
+    return false
+end
+
+local function checkTargetTrackForGashingWound(surv, track)
+    if not Settings.GashingWoundParry or not track or not track.IsPlaying then
+        return false
+    end
+    if surv.Name == "Guest1337" then
+        if isGuestChargeTrack(surv, track) then
+            return tryGashingWoundOnGuestCharge(surv, track, "anim")
+        end
+        return false
+    end
+    if surv.Name == "Veeronica" then
+        if gashingWoundState.isVeeronicaSk8Track(track) then
+            return gashingWoundState.tryOnVeeronica(surv, "sk8")
+        end
+        return false
+    end
+    if surv.Name == "TwoTime" then
+        if track.TimePosition > 0.45 then
+            return false
+        end
+        local rule = SURVIVOR_STUN_RULES.TwoTime
+        loadSurvivorStunSignatures("TwoTime")
+        local anim = track.Animation
+        local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+        local entry = animId and survivorStunAnimIds[animId] or nil
+        local trackName = (anim and anim.Name ~= "" and anim.Name) or track.Name
+        local isTwoTimeAnim = (entry ~= nil and entry.Family == "TwoTime")
+            or (rule ~= nil and type(trackName) == "string" and rule.Anims[trackName] == true)
+        if not isTwoTimeAnim then
+            return false
+        end
+        local isCrouch = isTwoTimeCrouchStabSignal(surv, track, animId)
+        return tryGashingWoundOnTwoTime(surv, track, "anim", isCrouch)
+    end
+    return false
+end
+
+local function wireGashingWoundTargetAnimator(surv, animator)
+    if not surv or (surv.Name ~= "TwoTime" and surv.Name ~= "Guest1337" and surv.Name ~= "Veeronica") or not animator or not animator:IsA("Animator") then
+        return
+    end
+    if animator:GetAttribute("__FT_GWAnimGen") == executionGeneration then
+        return
+    end
+    animator:SetAttribute("__FT_GWAnimGen", executionGeneration)
+
+    -- Zero-delay frame-0 reaction the exact instant LungeStart / Stab / Charge / Sk8 replicates
+    ToolkitState.connect(animator.AnimationPlayed, function(track)
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+            return
+        end
+        checkTargetTrackForGashingWound(surv, track)
+    end)
+end
+
+local function hookGashingWoundTargetCharacter(surv)
+    if not surv or (surv.Name ~= "TwoTime" and surv.Name ~= "Guest1337" and surv.Name ~= "Veeronica") then
+        return
+    end
+    if surv.Name == "Veeronica" then
+        gashingWoundState.loadVeeronicaSk8Anims()
+    else
+        loadSurvivorStunSignatures(surv.Name)
+    end
+    local hum = surv:FindFirstChildOfClass("Humanoid")
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if animator then
+        wireGashingWoundTargetAnimator(surv, animator)
+    end
+end
+
+for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+    hookGashingWoundTargetCharacter(surv)
+end
+ToolkitState.connect(SurvivorsFolder.ChildAdded, hookGashingWoundTargetCharacter)
+ToolkitState.connect(SurvivorsFolder.DescendantAdded, function(desc)
+    if desc:IsA("Animator") then
+        local surv = findParentSurvivorModel(desc)
+        if surv and (surv.Name == "TwoTime" or surv.Name == "Guest1337" or surv.Name == "Veeronica") then
+            wireGashingWoundTargetAnimator(surv, desc)
+        end
+    end
+end)
+
+-- Lightweight active-track & skating scan (NO GetDescendants in RenderStepped!)
+local function scanTargetsForGashingWound()
+    if not Settings.GashingWoundParry then
+        return
+    end
+    local character = LocalPlayer.Character
+    local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+    if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
+        return
+    end
+
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        if surv.Name == "Veeronica" then
+            local hum = surv:FindFirstChildOfClass("Humanoid")
+            local animator = hum and hum:FindFirstChildOfClass("Animator")
+            if animator then
+                wireGashingWoundTargetAnimator(surv, animator)
+            end
+            if gashingWoundState.tryOnVeeronica(surv, "bump/phase", animator) then
+                return
+            end
+        elseif surv.Name == "TwoTime" or surv.Name == "Guest1337" then
+            local hum = surv:FindFirstChildOfClass("Humanoid")
+            local animator = hum and hum:FindFirstChildOfClass("Animator")
+            if animator then
+                wireGashingWoundTargetAnimator(surv, animator)
+                for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if checkTargetTrackForGashingWound(surv, track) then
+                        return
+                    end
+                end
+            end
+        end
+    end
+end
+
+ToolkitState.connect(RunService.RenderStepped, function(dt)
+    if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+        return
+    end
+
+    scanTargetsForGashingWound()
+
+    if gashingWoundState.FaceTarget == nil then
+        return
+    end
+
+    local now = os.clock()
+    local character = LocalPlayer.Character
+    local target = gashingWoundState.FaceTarget
+    if now > gashingWoundState.FaceUntil
+        or not isSlasherCharacter(character)
+        or not target
+        or target.Parent ~= SurvivorsFolder
+        or isPlayingGashingWoundGrab(character) then
+        gashingWoundState.FaceTarget = nil
+        restoreGashingWoundAutoRotate()
+        return
+    end
+
+    local myHum = character:FindFirstChildOfClass("Humanoid")
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    local tHum = target:FindFirstChildOfClass("Humanoid")
+    local tRoot = target:FindFirstChild("HumanoidRootPart")
+    if not myHum or myHum.Health <= 0 or not myRoot or not tHum or tHum.Health <= 0 or not tRoot then
+        gashingWoundState.FaceTarget = nil
+        restoreGashingWoundAutoRotate()
+        return
+    end
+
+    gashingWoundState.applyTurnLock(character, myHum)
+    local tPos, tVel = gashingWoundState.sampleTargetKinematics(target)
+    if target.Name == "Veeronica" then
+        gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, dt, tPos, tVel)
+    end
+    faceKillerHorizontally(myRoot, tRoot, dt, gashingWoundState.FaceTurnSpeed, true, tVel, tPos)
+end)
+
+ToolkitState.connect(RunService.Heartbeat, function()
+    if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+        return
+    end
+    local now = os.clock()
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        if surv.Name == "Veeronica" or surv.Name == "TwoTime" or surv.Name == "Guest1337" then
+            gashingWoundState.sampleTargetKinematics(surv)
+        end
+    end
+    if (now - gashingWoundState.LastPrune) >= 2.0 then
+        gashingWoundState.LastPrune = now
+        for sig, ts in pairs(gashingWoundState.TriggeredSignals) do
+            if (now - ts) > 2.0 then
+                gashingWoundState.TriggeredSignals[sig] = nil
+            end
+        end
+        for model, ts in pairs(gashingWoundState.LastVeeSk8At) do
+            if not model or model.Parent ~= SurvivorsFolder or (now - ts) > 2.0 then
+                gashingWoundState.LastVeeSk8At[model] = nil
+            end
+        end
+        for model, _ in pairs(gashingWoundState.TargetKinematics) do
+            if not model or model.Parent ~= SurvivorsFolder then
+                gashingWoundState.TargetKinematics[model] = nil
+                gashingWoundState.VeeCommitSince[model] = nil
+            end
+        end
+    end
+    if gashingWoundState.FaceTarget and gashingWoundState.FaceTarget.Name == "Veeronica" and now <= gashingWoundState.FaceUntil then
+        local prof = getGWProfile("Veeronica")
+        if prof.AntiBump ~= false then
+            local character = LocalPlayer.Character
+            local myRoot = character and character:FindFirstChild("HumanoidRootPart")
+            local tPos = gashingWoundState.sampleTargetKinematics(gashingWoundState.FaceTarget)
+            if isSlasherCharacter(character) and myRoot and not isPlayingGashingWoundGrab(character) then
+                gashingWoundState.suppressKnockback(myRoot, tPos, prof.KnockbackKeep)
+            end
+        end
+    end
+    scanTargetsForGashingWound()
+end)
+
+;(function()
+    local UserInputService = game:GetService("UserInputService")
+
+    local function getHudParentContainer()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        if okHui and hui then
+            return hui
+        end
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        if okCore and coreGui then
+            return coreGui
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local function cleanupStaleGashingWoundHuds()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, container in ipairs({ hui, if okCore then coreGui else nil, playerGui }) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.Name == "__ForsakenToolkitGWHud" then
+                        pcall(function()
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    gwHud.Destroy = function()
+        if gwHud.Gui then
+            pcall(function()
+                gwHud.Gui:Destroy()
+            end)
+        end
+        gwHud.Gui = nil
+        gwHud.Button = nil
+        gwHud.Dot = nil
+        gwHud.Stroke = nil
+        gwHud.Label = nil
+        gwHud.KeyBadge = nil
+        cleanupStaleGashingWoundHuds()
+    end
+
+    gwHud.Update = function()
+        local button = gwHud.Button
+        if not button or not button.Parent then
+            return
+        end
+        local showHud = isSlasherCharacter(LocalPlayer.Character) and not Library.Unloaded
+        button.Visible = showHud
+
+        local enabled = Settings.GashingWoundParry == true
+        local accentColor = if enabled then Color3.fromRGB(66, 214, 128) else Color3.fromRGB(224, 82, 82)
+        if gwHud.Dot then
+            gwHud.Dot.BackgroundColor3 = accentColor
+        end
+        if gwHud.Stroke then
+            gwHud.Stroke.Color = accentColor
+        end
+        if gwHud.Label then
+            gwHud.Label.Text = if enabled then "GW Parry: ON" else "GW Parry: OFF"
+            gwHud.Label.TextColor3 = if enabled then Color3.fromRGB(238, 250, 242) else Color3.fromRGB(245, 224, 224)
+        end
+        if gwHud.KeyBadge then
+            local bind = Settings.GashingWoundKeybind
+            if type(bind) == "string" and bind ~= "" and bind ~= "None" then
+                gwHud.KeyBadge.Text = "[" .. bind .. "]"
+                gwHud.KeyBadge.Visible = true
+            else
+                gwHud.KeyBadge.Text = ""
+                gwHud.KeyBadge.Visible = false
+            end
+        end
+    end
+
+    local function createGashingWoundHud()
+        gwHud.Destroy()
+        runElevated(function()
+            local parent = getHudParentContainer()
+            if not parent then
+                return
+            end
+
+            local screenGui = Instance.new("ScreenGui")
+            screenGui.Name = "__ForsakenToolkitGWHud"
+            screenGui.ResetOnSpawn = false
+            screenGui.IgnoreGuiInset = true
+            screenGui.DisplayOrder = 100
+            screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+            local button = Instance.new("TextButton")
+            button.Name = "ToggleButton"
+            button.Size = UDim2.fromOffset(188, 36)
+            local savedPos = gwHud.sanitizePos(Settings.GashingWoundHudPos)
+            if savedPos then
+                button.Position = UDim2.new(savedPos.XScale, savedPos.XOffset, savedPos.YScale, savedPos.YOffset)
+            else
+                button.Position = UDim2.new(0.5, -94, 0, 68)
+            end
+            button.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+            button.BackgroundTransparency = 0.08
+            button.BorderSizePixel = 0
+            button.AutoButtonColor = false
+            button.Active = true
+            button.Text = ""
+            button.Visible = false
+            button.Parent = screenGui
+
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 8)
+            corner.Parent = button
+
+            local stroke = Instance.new("UIStroke")
+            stroke.Thickness = 1.5
+            stroke.Transparency = 0.15
+            stroke.Color = Color3.fromRGB(66, 214, 128)
+            stroke.Parent = button
+
+            local dot = Instance.new("Frame")
+            dot.Name = "Indicator"
+            dot.Size = UDim2.fromOffset(10, 10)
+            dot.Position = UDim2.new(0, 12, 0.5, -5)
+            dot.BorderSizePixel = 0
+            dot.BackgroundColor3 = Color3.fromRGB(66, 214, 128)
+            dot.Parent = button
+
+            local dotCorner = Instance.new("UICorner")
+            dotCorner.CornerRadius = UDim.new(1, 0)
+            dotCorner.Parent = dot
+
+            local label = Instance.new("TextLabel")
+            label.Name = "StatusLabel"
+            label.Size = UDim2.new(1, -68, 1, 0)
+            label.Position = UDim2.new(0, 28, 0, 0)
+            label.BackgroundTransparency = 1
+            label.Font = Enum.Font.GothamBold
+            label.TextSize = 13
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.TextColor3 = Color3.fromRGB(238, 250, 242)
+            label.Text = "GW Parry: ON"
+            label.Parent = button
+
+            local keyBadge = Instance.new("TextLabel")
+            keyBadge.Name = "KeyBadge"
+            keyBadge.Size = UDim2.new(0, 44, 1, 0)
+            keyBadge.Position = UDim2.new(1, -50, 0, 0)
+            keyBadge.BackgroundTransparency = 1
+            keyBadge.Font = Enum.Font.GothamMedium
+            keyBadge.TextSize = 11
+            keyBadge.TextXAlignment = Enum.TextXAlignment.Right
+            keyBadge.TextColor3 = Color3.fromRGB(168, 178, 194)
+            keyBadge.Text = ""
+            keyBadge.Visible = false
+            keyBadge.Parent = button
+
+            screenGui.Parent = parent
+
+            gwHud.Gui = screenGui
+            gwHud.Button = button
+            gwHud.Dot = dot
+            gwHud.Stroke = stroke
+            gwHud.Label = label
+            gwHud.KeyBadge = keyBadge
+
+            local pressing = false
+            local dragMoved = false
+            local dragStart = Vector2.zero
+            local startAbsPos = Vector2.zero
+
+            ToolkitState.connect(button.InputBegan, function(input)
+                if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    pressing = true
+                    dragMoved = false
+                    dragStart = Vector2.new(input.Position.X, input.Position.Y)
+                    startAbsPos = button.AbsolutePosition
+                end
+            end)
+
+            ToolkitState.connect(UserInputService.InputChanged, function(input)
+                if not pressing or genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+                local cur = Vector2.new(input.Position.X, input.Position.Y)
+                local delta = cur - dragStart
+                if not dragMoved and delta.Magnitude >= 6 then
+                    dragMoved = true
+                end
+                if dragMoved then
+                    local cam = workspace.CurrentCamera
+                    local vp = if cam then cam.ViewportSize else Vector2.new(1920, 1080)
+                    local w = math.max(button.AbsoluteSize.X, 1)
+                    local h = math.max(button.AbsoluteSize.Y, 1)
+                    local nextX = math.clamp(math.round(startAbsPos.X + delta.X), 4, math.max(4, vp.X - w - 4))
+                    local nextY = math.clamp(math.round(startAbsPos.Y + delta.Y), 4, math.max(4, vp.Y - h - 4))
+                    button.Position = UDim2.fromOffset(nextX, nextY)
+                end
+            end)
+
+            ToolkitState.connect(UserInputService.InputEnded, function(input)
+                if not pressing or genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+                pressing = false
+                if dragMoved then
+                    dragMoved = false
+                    Settings.GashingWoundHudPos = {
+                        XScale = button.Position.X.Scale,
+                        XOffset = button.Position.X.Offset,
+                        YScale = button.Position.Y.Scale,
+                        YOffset = button.Position.Y.Offset,
+                    }
+                    saveSettingsToDisk(false)
+                else
+                    local nextState = not (Settings.GashingWoundParry == true)
+                    if Toggles and Toggles.GashingWoundParryToggle then
+                        Toggles.GashingWoundParryToggle:SetValue(nextState)
+                    else
+                        Settings.GashingWoundParry = nextState
+                        gwHud.Update()
+                        saveSettingsToDisk(false)
+                    end
+                end
+            end)
+        end)
+        gwHud.Update()
+    end
+
+    createGashingWoundHud()
+end)()
+
+ToolkitState.connect(KillersFolder.ChildAdded, function()
+    gwHud.Update()
+end)
+
+ToolkitState.connect(KillersFolder.ChildRemoved, function()
+    gwHud.Update()
+end)
+
 ToolkitState.connect(LocalPlayer.CharacterAdded, function()
-    resetFollowTrace()
     resetKillerParryState()
+    resetGashingWoundState()
+    resetEntanglementParryState()
     restoreLegacyAppearance()
+    gwHud.Update()
 end)
 
 task.spawn(function()
-    while ToolkitState.alive() and genv.__ForsakenToolkitGeneration == executionGeneration do
+    while ToolkitState.alive() and genv.__ForsakenToolkitGeneration == executionGeneration and not Library.Unloaded do
         updateLegacyAppearance()
-        updateGUIKeybind()
+        gwHud.Update()
 
         local antiText
         if not Settings.AntiBlock then
@@ -2566,7 +4868,38 @@ task.spawn(function()
         else
             antiText = "Waiting for a killer round."
         end
-        setDescription(AntiBlockToggle, "__description", antiText)
+        setStatusLabel(AntiBlockStatusLabel, "AntiBlock", antiText)
+
+        local gwText
+        if not Settings.GashingWoundParry then
+            gwText = "Master switch disabled. No Gashing Wound parries active."
+        else
+            local enabledTargets = {}
+            for _, name in ipairs(GASHING_WOUND_TARGET_OPTIONS) do
+                local p = getGWProfile(name)
+                if p.Enabled then
+                    table.insert(enabledTargets, name)
+                end
+            end
+            local targetsStr = if #enabledTargets > 0 then table.concat(enabledTargets, ", ") else "none enabled"
+            if isSlasherCharacter(LocalPlayer.Character) then
+                local readyNote = if isSlasherGashingWoundReady(LocalPlayer.Character) then "ready" else "on cooldown"
+                gwText = string.format(
+                    "Active as %s (%s | targets: %s). Counters: %d.",
+                    LocalPlayer.Character.Name,
+                    readyNote,
+                    targetsStr,
+                    gashingWoundState.ParriesFired
+                )
+            else
+                gwText = string.format(
+                    "Waiting for a Slasher killer round (targets: %s). Counters: %d.",
+                    targetsStr,
+                    gashingWoundState.ParriesFired
+                )
+            end
+        end
+        setStatusLabel(GashingWoundStatusLabel, "GashingWoundParry", gwText)
 
         local killerParryText
         if not Settings.KillerAutoParry then
@@ -2597,7 +4930,82 @@ task.spawn(function()
                 killerParryState.ParriesFired
             )
         end
-        setDescription(KillerAutoParryToggle, "__description", killerParryText)
+        setStatusLabel(KillerParryStatusLabel, "KillerParry", killerParryText)
+
+        local survivorParryText
+        if not Settings.SurvivorParryEnabled then
+            survivorParryText = "Master switch disabled. No survivor auto-counters active."
+        else
+            local myChar, spec, prof = getSurvivorEntanglementCounterSpec()
+            if myChar and spec and prof then
+                if prof.Enabled ~= true then
+                    survivorParryText = string.format(
+                        "Playing %s, but counter is disabled in its profile. Counters: %d.",
+                        spec.ProfileKey,
+                        entanglementParryState.CountersFired
+                    )
+                else
+                    local active1x = nil
+                    for _, k in ipairs(KillersFolder:GetChildren()) do
+                        if is1x1x1x1Model(k) then
+                            active1x = k
+                            break
+                        end
+                    end
+                    local extraNote = ""
+                    if spec.IsJaneDoe then
+                        if prof.RequireResonance then
+                            extraNote ..= ", Resonance req"
+                        end
+                        if active1x and doesKillerHaveResonance(active1x) then
+                            extraNote ..= ", 1x has Resonance"
+                        end
+                    elseif spec.IsChance then
+                        local curCharges = getChanceGunCharges(myChar)
+                        local minCharges = math.clamp(tonumber(prof.MinCharges) or 1, 1, 3)
+                        extraNote = string.format(", charges %d/%d", curCharges, minCharges)
+                    end
+                    local rangeNote = if spec.IgnoreDistance
+                        then "any range (90s gun)"
+                        else string.format("max %d studs", prof.MaxDistance)
+                    if active1x then
+                        survivorParryText = string.format(
+                            "Active as %s vs %s (%s, turn %d%s). Counters: %d.",
+                            spec.Label,
+                            active1x.Name,
+                            rangeNote,
+                            prof.TurnSpeed,
+                            extraNote,
+                            entanglementParryState.CountersFired
+                        )
+                    else
+                        survivorParryText = string.format(
+                            "Ready as %s (waiting for 1x1x1x1, %s, turn %d%s). Counters: %d.",
+                            spec.Label,
+                            rangeNote,
+                            prof.TurnSpeed,
+                            extraNote,
+                            entanglementParryState.CountersFired
+                        )
+                    end
+                end
+            else
+                local enabledNames = {}
+                for _, name in ipairs(SURVIVOR_PARRY_OPTIONS) do
+                    local p = Settings.SurvivorParryProfiles[name]
+                    if p and p.Enabled then
+                        table.insert(enabledNames, name)
+                    end
+                end
+                local listStr = if #enabledNames > 0 then table.concat(enabledNames, ", ") else "none enabled"
+                survivorParryText = string.format(
+                    "Waiting for a supported survivor round (%s). Counters: %d.",
+                    listStr,
+                    entanglementParryState.CountersFired
+                )
+            end
+        end
+        setStatusLabel(SurvivorParryStatusLabel, "SurvivorParry", survivorParryText)
 
         local legacyText
         if not Settings.LegacyTwoTime then
@@ -2610,91 +5018,48 @@ task.spawn(function()
         else
             legacyText = "Waiting for you to become Two Time."
         end
-        setDescription(LegacyToggle, "__description", legacyText)
-
-        local cloneSandbagText
-        if not Settings.CloneSandbag then
-            cloneSandbagText = "Disabled. Your 007n7 Clone follows normal controls."
-        elseif LocalPlayer.Character
-            and LocalPlayer.Character.Name == "007n7"
-            and LocalPlayer.Character.Parent == SurvivorsFolder then
-            local rawInjectMode = get007n7InjectMode()
-            local injectMode = rawInjectMode or "[Unknown]"
-            local activeClone = findActive007n7Clone()
-            if activeClone then
-                if os.clock() - lastCloneSandbagPoll < 1.5 then
-                    if clonePathState.Mode == "Pathfinding" then
-                        local navDetail = if #clonePathState.Waypoints > 0
-                            then string.format("wp %d/%d", math.min(clonePathState.Index, #clonePathState.Waypoints), #clonePathState.Waypoints)
-                            else "trail/wall-slide"
-                        cloneSandbagText = string.format(
-                            "Active! Pathfinding around walls -> %s (%s). Polls: %d.",
-                            lastCloneTargetKiller or "target",
-                            navDetail,
-                            cloneSandbagPolls
-                        )
-                    elseif Settings.CloneSandbagMode == "Follow Me" then
-                        cloneSandbagText = string.format(
-                            "Active! Tracing & predicting your moves. Polls: %d.",
-                            cloneSandbagPolls
-                        )
-                    else
-                        cloneSandbagText = string.format(
-                            "Active! Steering (%s) into %s. Polls: %d.",
-                            Settings.CloneSandbagMode,
-                            lastCloneTargetKiller or "killer",
-                            cloneSandbagPolls
-                        )
-                    end
-                else
-                    cloneSandbagText = "Clone is alive, but Inject is "
-                        .. injectMode
-                        .. " — switch Inject to [Cursor] manually to steer it!"
-                end
-            elseif injectMode == "[Cursor]" then
-                resetClonePathState(nil)
-                cloneSandbagText = "Ready as 007n7 (Inject: [Cursor]). Spawn a Clone in " .. Settings.CloneSandbagMode .. " mode."
-            else
-                resetClonePathState(nil)
-                cloneSandbagText = "Ready as 007n7 (Inject: "
-                    .. injectMode
-                    .. "). Press Inject manually until it shows [Cursor], then spawn a Clone."
-            end
-        else
-            resetClonePathState(nil)
-            cloneSandbagText = "Waiting for a 007n7 survivor round. Uses server-sided Clone collision (not ignored by Killerweight)."
-        end
-        setDescription(CloneSandbagToggle, "__description", cloneSandbagText)
+        setStatusLabel(LegacyStatusLabel, "LegacyTwoTime", legacyText)
 
         genv.__ForsakenToolkitStats = {
             BlockedAttacks = blockedAttacks,
             KillerAutoParriesFired = killerParryState.ParriesFired,
             LastKillerParrySource = killerParryState.LastSourceLabel,
-            CloneSandbagPolls = cloneSandbagPolls,
-            LastCloneTargetKiller = lastCloneTargetKiller,
-            CloneNavMode = clonePathState.Mode,
-            InjectMode = get007n7InjectMode(),
+            GashingWoundParriesFired = gashingWoundState.ParriesFired,
+            LastGashingWoundSource = gashingWoundState.LastSourceLabel,
+            EntanglementCountersFired = entanglementParryState.CountersFired,
+            LastEntanglementTrigger = entanglementParryState.LastTriggerReason,
         }
 
         task.wait(0.4)
     end
 end)
 
-ToolkitState.onCleanup(function()
-    resetClonePathState(nil)
+Library:OnUnload(function()
     resetKillerParryState()
+    resetGashingWoundState()
+    resetEntanglementParryState()
     restoreLegacyAppearance()
+    gwHud.Destroy()
+end)
+
+ToolkitState.onCleanup(function()
+    resetKillerParryState()
+    resetGashingWoundState()
+    resetEntanglementParryState()
+    restoreLegacyAppearance()
+    gwHud.Destroy()
     runElevated(function()
-        Window:Destroy()
+        if not Library.Unloaded then
+            Library:Unload()
+        end
     end)
 end)
 
-WindUI:Notify({
-    Title = "Forsaken Toolkit",
-    Content = (if loadedFromDisk then "Auto-loaded saved config. " else "Loaded. ")
+notify(
+    "Forsaken Toolkit",
+    (if loadedFromDisk then "Auto-loaded saved config. " else "Loaded. ")
         .. "Press "
         .. currentGUIKeybind
         .. " to show or hide the menu.",
-    Duration = 4,
-    Icon = "check",
-})
+    4
+)
