@@ -39,7 +39,6 @@ local DEFAULT_GASHING_WOUND_PROFILES = {
     Veeronica = {
         Enabled = true,
         BumpRange = 8,
-        SmartLead = false,
         AntiBump = true,
         KnockbackKeep = 27,
         TeleportToTarget = false,
@@ -61,7 +60,6 @@ local function cloneDefaultGashingWoundProfile(name)
         out.ChargeRange = if def then def.ChargeRange else 24
     elseif name == "Veeronica" then
         out.BumpRange = if def then def.BumpRange else 8
-        out.SmartLead = if def then def.SmartLead == true else false
         out.AntiBump = if def then def.AntiBump ~= false else true
         out.KnockbackKeep = if def then def.KnockbackKeep else 27
         out.TeleportToTarget = if def then def.TeleportToTarget == true else false
@@ -100,9 +98,6 @@ local function sanitizeGashingWoundProfiles(rawProfiles, legacyFlat)
             elseif name == "Veeronica" then
                 if tonumber(src.BumpRange) ~= nil then
                     prof.BumpRange = math.clamp(math.round(tonumber(src.BumpRange) :: number), 6, 35)
-                end
-                if type(src.SmartLead) == "boolean" then
-                    prof.SmartLead = src.SmartLead
                 end
                 if type(src.AntiBump) == "boolean" then
                     prof.AntiBump = src.AntiBump
@@ -756,12 +751,6 @@ local function syncGWEditorControls()
             end
             setElementVisible(gwUi.VeeBumpRangeSlider, isVeeronica)
         end
-        if gwUi.VeeSmartLeadToggle then
-            if isVeeronica then
-                gwUi.VeeSmartLeadToggle:SetValue(prof.SmartLead == true)
-            end
-            setElementVisible(gwUi.VeeSmartLeadToggle, isVeeronica)
-        end
         if gwUi.VeeAntiBumpToggle then
             if isVeeronica then
                 gwUi.VeeAntiBumpToggle:SetValue(prof.AntiBump ~= false)
@@ -922,23 +911,6 @@ do
             local prof, name = getEditingGWProfile()
             if name == "Veeronica" then
                 prof.BumpRange = math.clamp(math.round(value), 6, 35)
-                saveSettingsToDisk(false)
-            end
-        end,
-    })
-
-    gwUi.VeeSmartLeadToggle = GashingWoundGroup:AddToggle("GashingWoundVeeSmartLeadToggle", {
-        Text = "Beat-Bump Lead Timing",
-        Tooltip = "Triggers slightly earlier when Veeronica commits straight at you at full speed (off by default to prevent baiting).",
-        Default = initialGWProf.SmartLead == true,
-        Visible = initialGWName == "Veeronica",
-        Callback = function(value)
-            if isSyncingGWEditor then
-                return
-            end
-            local prof, name = getEditingGWProfile()
-            if name == "Veeronica" then
-                prof.SmartLead = value
                 saveSettingsToDisk(false)
             end
         end,
@@ -1310,7 +1282,7 @@ local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...",
             .. "Gashing Wound Parry — Veeronica:\n"
             .. "• Bump / Phase Range: 8 studs\n"
             .. "• Subtle Knockback Reduction: ON (27% Kept)\n"
-            .. "• Beat-Bump Lead / Teleport: OFF\n"
+            .. "• Teleport to Veeronica: OFF\n"
             .. "• Turn Speed: 86",
         true
     )
@@ -1340,7 +1312,6 @@ local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...",
             Settings.GashingWoundProfiles.Guest.ChargeRange = 24
             Settings.GashingWoundProfiles.Guest.TurnSpeed = 80
             Settings.GashingWoundProfiles.Veeronica.BumpRange = 8
-            Settings.GashingWoundProfiles.Veeronica.SmartLead = false
             Settings.GashingWoundProfiles.Veeronica.AntiBump = true
             Settings.GashingWoundProfiles.Veeronica.KnockbackKeep = 27
             Settings.GashingWoundProfiles.Veeronica.TeleportToTarget = false
@@ -3513,7 +3484,6 @@ local gashingWoundState = {
     SavedDisableShiftLockValue = nil,
     SavedRotationType = nil,
     LastVeeSk8At = {},
-    VeeCommitSince = {},
     TargetKinematics = {},
     LastPrune = 0,
 }
@@ -3595,7 +3565,6 @@ end
 local function resetGashingWoundState()
     table.clear(gashingWoundState.TriggeredSignals)
     table.clear(gashingWoundState.LastVeeSk8At)
-    table.clear(gashingWoundState.VeeCommitSince)
     table.clear(gashingWoundState.TargetKinematics)
     gashingWoundState.FaceTarget = nil
     gashingWoundState.FaceUntil = 0
@@ -4185,44 +4154,22 @@ function gashingWoundState.isVeeronicaBumpOrPhaseThreat(veeModel, myRoot, prof)
     local myPos = myRoot.Position
     local vPos = trackedPos or vRoot.Position
     local dist = (vPos - myPos).Magnitude
-    if math.abs(vPos.Y - myPos.Y) > 9 then
-        return false
-    end
-
-    local flatToMe = Vector3.new(myPos.X - vPos.X, 0, myPos.Z - vPos.Z)
-    local flatDir = if flatToMe.Magnitude > 0.01 then flatToMe.Unit else Vector3.zero
-    local flatTargetVel = Vector3.new(trackedVel.X, 0, trackedVel.Z)
-    local targetClosingSpeed = flatTargetVel:Dot(flatDir)
-    local lookFlat = Vector3.new(vRoot.CFrame.LookVector.X, 0, vRoot.CFrame.LookVector.Z)
-    local lookDot = if lookFlat.Magnitude > 0.01 then lookFlat.Unit:Dot(flatDir) else -1
-    local commitDot = if flatTargetVel.Magnitude >= 8 then flatTargetVel.Unit:Dot(flatDir) else lookDot
-
-    local now = os.clock()
-    local isStraightCommit = targetClosingSpeed >= 24 and commitDot >= 0.88
-    if isStraightCommit then
-        if gashingWoundState.VeeCommitSince[veeModel] == nil then
-            gashingWoundState.VeeCommitSince[veeModel] = now
-        end
-    else
-        gashingWoundState.VeeCommitSince[veeModel] = nil
-    end
-
-    local effectiveRange = baseRange
-    if prof.SmartLead == true and isStraightCommit then
-        local committedFor = now - (gashingWoundState.VeeCommitSince[veeModel] or now)
-        if committedFor >= 0.10 then
-            -- Use Veeronica's speed ONLY (Slasher stops during Gashing Wound) with tight cone & 17.5-stud cap
-            effectiveRange = math.max(baseRange, math.min(17.5, 5.5 + targetClosingSpeed * 0.30))
-        end
-    end
-
-    if dist > effectiveRange then
+    if dist > baseRange or math.abs(vPos.Y - myPos.Y) > 9 then
         return false
     end
 
     -- Close point-blank range triggers regardless of angle; mid/far skating requires firmly approaching Slasher
-    if dist > math.min(baseRange, 8.5) and (targetClosingSpeed < 10 or commitDot < 0.60) then
-        return false
+    if dist > math.min(baseRange, 8.5) then
+        local flatToMe = Vector3.new(myPos.X - vPos.X, 0, myPos.Z - vPos.Z)
+        local flatDir = if flatToMe.Magnitude > 0.01 then flatToMe.Unit else Vector3.zero
+        local flatTargetVel = Vector3.new(trackedVel.X, 0, trackedVel.Z)
+        local targetClosingSpeed = flatTargetVel:Dot(flatDir)
+        local lookFlat = Vector3.new(vRoot.CFrame.LookVector.X, 0, vRoot.CFrame.LookVector.Z)
+        local lookDot = if lookFlat.Magnitude > 0.01 then lookFlat.Unit:Dot(flatDir) else -1
+        local commitDot = if flatTargetVel.Magnitude >= 8 then flatTargetVel.Unit:Dot(flatDir) else lookDot
+        if targetClosingSpeed < 10 or commitDot < 0.60 then
+            return false
+        end
     end
 
     return hasLineOfSight(vPos, myPos)
@@ -4558,7 +4505,6 @@ ToolkitState.connect(RunService.Heartbeat, function()
         for model, _ in pairs(gashingWoundState.TargetKinematics) do
             if not model or model.Parent ~= SurvivorsFolder then
                 gashingWoundState.TargetKinematics[model] = nil
-                gashingWoundState.VeeCommitSince[model] = nil
             end
         end
     end
