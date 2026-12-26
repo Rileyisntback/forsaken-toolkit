@@ -213,6 +213,156 @@ local function sanitizeSurvivorParryProfiles(rawProfiles, legacyFlat)
     return out
 end
 
+local noliParry = {}
+do
+    noliParry.OPTIONS = { "Jane Doe", "Shedletsky" }
+    noliParry.SPECS = {
+        JaneDoe = {
+            ProfileKey = "Jane Doe",
+            Ability = "Axe",
+            Windup = 0.75,
+            HitReach = 8.5,
+            Label = "Jane Doe (Hatchet)",
+            IsJaneDoe = true,
+        },
+        JaneDoeMasked = {
+            ProfileKey = "Jane Doe",
+            Ability = "Axe",
+            Windup = 0.75,
+            HitReach = 8.5,
+            Label = "Jane Doe (Hatchet)",
+            IsJaneDoe = true,
+        },
+        Shedletsky = {
+            ProfileKey = "Shedletsky",
+            Ability = "Slash",
+            Windup = 0.55,
+            HitReach = 7.5,
+            Label = "Shedletsky (Slash)",
+            IsJaneDoe = false,
+        },
+        ShedletskyMasked = {
+            ProfileKey = "Shedletsky",
+            Ability = "Slash",
+            Windup = 0.55,
+            HitReach = 7.5,
+            Label = "Shedletsky (Slash)",
+            IsJaneDoe = false,
+        },
+    }
+    noliParry.DEFAULTS = {
+        ["Jane Doe"] = {
+            Enabled = true,
+            MinDistance = 15,
+            MaxDistance = 105,
+            TriggerTTC = 1.06,
+            AutoFace = true,
+            TurnSpeed = 80,
+            RequireResonance = false,
+            TimingRevision = 6,
+        },
+        Shedletsky = {
+            Enabled = true,
+            MinDistance = 30,
+            MaxDistance = 125,
+            TriggerTTC = 0.67,
+            AutoFace = true,
+            TurnSpeed = 80,
+            RequireResonance = false,
+            AntiKnockback = true,
+            KnockbackKeep = 50,
+            TimingRevision = 9,
+        },
+    }
+
+    function noliParry.isActorCooldownActive(actor, abilityName)
+        if type(actor) ~= "table" or type(actor.Cooldowns) ~= "table" then
+            return false
+        end
+        local cd = actor.Cooldowns[abilityName]
+        if cd == nil or cd == false then
+            return false
+        end
+        if type(cd) == "table" then
+            local tp = tonumber(cd.TimePast)
+            local dur = tonumber(cd.Duration)
+            if tp ~= nil and dur ~= nil then
+                return tp < dur
+            end
+        end
+        return true
+    end
+
+    function noliParry.cloneDefaultProfile(name)
+        local def = noliParry.DEFAULTS[name]
+        return {
+            Enabled = if def then def.Enabled == true else true,
+            MinDistance = if def then def.MinDistance else 42,
+            MaxDistance = if def then def.MaxDistance else 105,
+            TriggerTTC = if def then def.TriggerTTC else 1.06,
+            AutoFace = if def then def.AutoFace == true else true,
+            TurnSpeed = if def then def.TurnSpeed else 85,
+            RequireResonance = if def then def.RequireResonance == true else false,
+            AntiKnockback = if def and def.AntiKnockback ~= nil then def.AntiKnockback == true else (name == "Shedletsky"),
+            KnockbackKeep = if def and def.KnockbackKeep ~= nil then def.KnockbackKeep else 25,
+            TimingRevision = if def and def.TimingRevision then def.TimingRevision else 5,
+        }
+    end
+
+    function noliParry.sanitizeProfiles(raw)
+        local out = {}
+        local rawTbl = if type(raw) == "table" then raw else nil
+        for _, name in ipairs(noliParry.OPTIONS) do
+            local prof = noliParry.cloneDefaultProfile(name)
+            local targetRev = prof.TimingRevision
+            local src = if rawTbl and type(rawTbl[name]) == "table" then rawTbl[name] else nil
+            if src then
+                local rev = tonumber(src.TimingRevision) or 1
+                if type(src.Enabled) == "boolean" then
+                    prof.Enabled = src.Enabled
+                end
+                if rev >= 2 and tonumber(src.MinDistance) ~= nil then
+                    prof.MinDistance = math.clamp(math.round(tonumber(src.MinDistance) :: number), 15, 70)
+                end
+                if rev >= targetRev then
+                    if tonumber(src.MaxDistance) ~= nil then
+                        prof.MaxDistance = math.clamp(math.round(tonumber(src.MaxDistance) :: number), 40, 125)
+                    end
+                    if tonumber(src.TriggerTTC) ~= nil then
+                        local rawTtc = math.clamp(tonumber(src.TriggerTTC) :: number, 0.40, 1.60)
+                        prof.TriggerTTC = math.round(rawTtc * 100) / 100
+                    end
+                elseif rev >= 2 and tonumber(src.MaxDistance) ~= nil then
+                    prof.MaxDistance = math.clamp(math.max(math.round(tonumber(src.MaxDistance) :: number), prof.MaxDistance), 40, 125)
+                end
+                if prof.MaxDistance <= prof.MinDistance + 4 then
+                    prof.MaxDistance = math.clamp(prof.MinDistance + 10, 40, 125)
+                end
+                if type(src.AutoFace) == "boolean" then
+                    prof.AutoFace = src.AutoFace
+                end
+                if tonumber(src.TurnSpeed) ~= nil then
+                    prof.TurnSpeed = math.clamp(math.round(tonumber(src.TurnSpeed) :: number), 1, 100)
+                end
+                if name == "Jane Doe" and type(src.RequireResonance) == "boolean" then
+                    prof.RequireResonance = src.RequireResonance
+                end
+                if name == "Shedletsky" then
+                    if type(src.AntiKnockback) == "boolean" then
+                        prof.AntiKnockback = src.AntiKnockback
+                    end
+                    if tonumber(src.KnockbackKeep) ~= nil then
+                        prof.KnockbackKeep = math.clamp(math.round(tonumber(src.KnockbackKeep) :: number), 0, 100)
+                    end
+                end
+                prof.TimingRevision = targetRev
+            end
+            out[name] = prof
+        end
+        return out
+    end
+end
+
 local envGlobals = getfenv() :: any
 local fnWriteFile = envGlobals.writefile
 local fnReadFile = envGlobals.readfile
@@ -329,6 +479,13 @@ if type(Settings) ~= "table" then
         SurvivorParryEnabled = true,
         SelectedParrySurvivor = "Jane Doe",
         SurvivorParryProfiles = sanitizeSurvivorParryProfiles(nil, nil),
+        SurvivorParryKeybind = "None",
+        SurvivorParryHudPos = nil,
+        NoliParryEnabled = true,
+        SelectedNoliParrySurvivor = "Jane Doe",
+        NoliParryProfiles = noliParry.sanitizeProfiles(nil),
+        NoliParryKeybind = "None",
+        NoliParryHudPos = nil,
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
         GUIKeybind = "RightControl",
     }
@@ -374,6 +531,27 @@ if type(Settings) ~= "table" then
             Settings.SelectedParrySurvivor = saved.SelectedParrySurvivor
         end
         Settings.SurvivorParryProfiles = sanitizeSurvivorParryProfiles(saved.SurvivorParryProfiles, saved)
+        if gwHud.isValidKeyPicker(saved.SurvivorParryKeybind) then
+            Settings.SurvivorParryKeybind = saved.SurvivorParryKeybind
+        end
+        local saved1xHudPos = gwHud.sanitizePos(saved.SurvivorParryHudPos)
+        if saved1xHudPos then
+            Settings.SurvivorParryHudPos = saved1xHudPos
+        end
+        if type(saved.NoliParryEnabled) == "boolean" then
+            Settings.NoliParryEnabled = saved.NoliParryEnabled
+        end
+        if type(saved.SelectedNoliParrySurvivor) == "string" and noliParry.DEFAULTS[saved.SelectedNoliParrySurvivor] then
+            Settings.SelectedNoliParrySurvivor = saved.SelectedNoliParrySurvivor
+        end
+        Settings.NoliParryProfiles = noliParry.sanitizeProfiles(saved.NoliParryProfiles)
+        if gwHud.isValidKeyPicker(saved.NoliParryKeybind) then
+            Settings.NoliParryKeybind = saved.NoliParryKeybind
+        end
+        local savedNoliHudPos = gwHud.sanitizePos(saved.NoliParryHudPos)
+        if savedNoliHudPos then
+            Settings.NoliParryHudPos = savedNoliHudPos
+        end
         if type(saved.LegacyTwoTime) == "boolean" then
             Settings.LegacyTwoTime = saved.LegacyTwoTime
         end
@@ -412,6 +590,21 @@ if type(Settings.SelectedParrySurvivor) ~= "string" or not DEFAULT_SURVIVOR_PARR
     Settings.SelectedParrySurvivor = "Jane Doe"
 end
 Settings.SurvivorParryProfiles = sanitizeSurvivorParryProfiles(Settings.SurvivorParryProfiles, Settings)
+if not gwHud.isValidKeyPicker(Settings.SurvivorParryKeybind) then
+    Settings.SurvivorParryKeybind = "None"
+end
+Settings.SurvivorParryHudPos = gwHud.sanitizePos(Settings.SurvivorParryHudPos)
+if type(Settings.NoliParryEnabled) ~= "boolean" then
+    Settings.NoliParryEnabled = true
+end
+if type(Settings.SelectedNoliParrySurvivor) ~= "string" or not noliParry.DEFAULTS[Settings.SelectedNoliParrySurvivor] then
+    Settings.SelectedNoliParrySurvivor = "Jane Doe"
+end
+Settings.NoliParryProfiles = noliParry.sanitizeProfiles(Settings.NoliParryProfiles)
+if not gwHud.isValidKeyPicker(Settings.NoliParryKeybind) then
+    Settings.NoliParryKeybind = "None"
+end
+Settings.NoliParryHudPos = gwHud.sanitizePos(Settings.NoliParryHudPos)
 Settings.CloneSandbag = nil
 Settings.CloneSandbagMode = nil
 Settings.CloneSandbagLead = nil
@@ -445,6 +638,13 @@ local function buildConfigSnapshot()
         SurvivorParryEnabled = Settings.SurvivorParryEnabled == true,
         SelectedParrySurvivor = Settings.SelectedParrySurvivor,
         SurvivorParryProfiles = sanitizeSurvivorParryProfiles(Settings.SurvivorParryProfiles, nil),
+        SurvivorParryKeybind = if gwHud.isValidKeyPicker(Settings.SurvivorParryKeybind) then Settings.SurvivorParryKeybind else "None",
+        SurvivorParryHudPos = gwHud.sanitizePos(Settings.SurvivorParryHudPos),
+        NoliParryEnabled = Settings.NoliParryEnabled == true,
+        SelectedNoliParrySurvivor = Settings.SelectedNoliParrySurvivor,
+        NoliParryProfiles = noliParry.sanitizeProfiles(Settings.NoliParryProfiles),
+        NoliParryKeybind = if gwHud.isValidKeyPicker(Settings.NoliParryKeybind) then Settings.NoliParryKeybind else "None",
+        NoliParryHudPos = gwHud.sanitizePos(Settings.NoliParryHudPos),
         LegacyTwoTime = Settings.LegacyTwoTime == true,
         GUIKeybind = Settings.GUIKeybind,
     }
@@ -648,9 +848,6 @@ AntiBlockGroup:AddSlider("AntiBlockRangeSlider", {
         saveSettingsToDisk(false)
     end,
 })
-
-AntiBlockGroup:AddDivider()
-local AntiBlockStatusLabel = AntiBlockGroup:AddLabel("Initializing Anti Block...", true)
 
 local GashingWoundGroup = Tabs.Killers:AddLeftGroupbox("Slasher Gashing Wound Parry", "swords")
 
@@ -989,9 +1186,6 @@ do
     })
 end
 
-GashingWoundGroup:AddDivider()
-local GashingWoundStatusLabel = GashingWoundGroup:AddLabel("Initializing Gashing Wound Parry...", true)
-
 local KillerParryGroup = Tabs.Killers:AddRightGroupbox("Killer Auto Parry", "shield-alert")
 
 KillerParryGroup:AddToggle("KillerAutoParryToggle", {
@@ -1043,21 +1237,54 @@ do
     isInitializingIgnoreDropdown = false
 end
 
-KillerParryGroup:AddDivider()
-local KillerParryStatusLabel = KillerParryGroup:AddLabel("Initializing Killer Auto Parry...", true)
-
 -- Survivors Tab: Left = 1x1x1x1 Parry Editor
 local SurvivorParryGroup = Tabs.Survivors:AddLeftGroupbox("1x1x1x1 Parry", "shield")
 
-SurvivorParryGroup:AddToggle("SurvivorParryMaster", {
-    Text = "Master Enable",
-    Tooltip = "Master toggle for all 1x1x1x1 Entanglement parries.",
-    Default = Settings.SurvivorParryEnabled,
-    Callback = function(value)
-        Settings.SurvivorParryEnabled = value
-        saveSettingsToDisk(false)
-    end,
-})
+do
+    local survivorParryToggle = SurvivorParryGroup:AddToggle("SurvivorParryMaster", {
+        Text = "Master Enable",
+        Tooltip = "Master toggle for all 1x1x1x1 Entanglement parries. Click the bind chip to set a keybind.",
+        Default = Settings.SurvivorParryEnabled,
+        Callback = function(value)
+            Settings.SurvivorParryEnabled = value
+            if noliParry.updateHuds then
+                noliParry.updateHuds()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    survivorParryToggle:AddKeyPicker("SurvivorParryKeybind", {
+        Default = Settings.SurvivorParryKeybind,
+        SyncToggleState = true,
+        Mode = "Toggle",
+        NoUI = true,
+        Text = "1x1x1x1 Parry",
+        ChangedCallback = function(newKey)
+            local keyStr = "None"
+            if Options and Options.SurvivorParryKeybind and gwHud.isValidKeyPicker(Options.SurvivorParryKeybind.Value) then
+                keyStr = Options.SurvivorParryKeybind.Value
+            elseif typeof(newKey) == "EnumItem" then
+                if newKey.EnumType == Enum.KeyCode then
+                    keyStr = newKey.Name
+                elseif newKey == Enum.UserInputType.MouseButton1 then
+                    keyStr = "MB1"
+                elseif newKey == Enum.UserInputType.MouseButton2 then
+                    keyStr = "MB2"
+                elseif newKey == Enum.UserInputType.MouseButton3 then
+                    keyStr = "MB3"
+                end
+            end
+            Settings.SurvivorParryKeybind = keyStr
+            if noliParry.updateHuds then
+                noliParry.updateHuds()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    survivorParryToggle:SetValue(Settings.SurvivorParryEnabled == true)
+end
 
 local isSyncingSurvivorEditor = false
 local function getEditingSurvivorProfile()
@@ -1246,8 +1473,295 @@ ChanceMinChargesSlider = SurvivorParryGroup:AddSlider("ChanceMinCharges", {
     end,
 })
 
-SurvivorParryGroup:AddDivider()
-local SurvivorParryStatusLabel = SurvivorParryGroup:AddLabel("Initializing 1x1x1x1 Parry...", true)
+;(function()
+    local NoliParryGroup = Tabs.Survivors:AddRightGroupbox("Noli Void Rush Parry", "zap")
+
+    local noliParryToggle = NoliParryGroup:AddToggle("NoliParryMaster", {
+        Text = "Master Enable",
+        Tooltip = "Master toggle for Noli Void Rush survivor parries. Click the bind chip to set a keybind.",
+        Default = Settings.NoliParryEnabled,
+        Callback = function(value)
+            Settings.NoliParryEnabled = value
+            if noliParry.updateHuds then
+                noliParry.updateHuds()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    noliParryToggle:AddKeyPicker("NoliParryKeybind", {
+        Default = Settings.NoliParryKeybind,
+        SyncToggleState = true,
+        Mode = "Toggle",
+        NoUI = true,
+        Text = "Noli Void Rush Parry",
+        ChangedCallback = function(newKey)
+            local keyStr = "None"
+            if Options and Options.NoliParryKeybind and gwHud.isValidKeyPicker(Options.NoliParryKeybind.Value) then
+                keyStr = Options.NoliParryKeybind.Value
+            elseif typeof(newKey) == "EnumItem" then
+                if newKey.EnumType == Enum.KeyCode then
+                    keyStr = newKey.Name
+                elseif newKey == Enum.UserInputType.MouseButton1 then
+                    keyStr = "MB1"
+                elseif newKey == Enum.UserInputType.MouseButton2 then
+                    keyStr = "MB2"
+                elseif newKey == Enum.UserInputType.MouseButton3 then
+                    keyStr = "MB3"
+                end
+            end
+            Settings.NoliParryKeybind = keyStr
+            if noliParry.updateHuds then
+                noliParry.updateHuds()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    noliParryToggle:SetValue(Settings.NoliParryEnabled == true)
+
+    local isSyncingNoliEditor = false
+    local function getEditingNoliProfile()
+        local name = Settings.SelectedNoliParrySurvivor
+        if type(Settings.NoliParryProfiles[name]) ~= "table" then
+            Settings.NoliParryProfiles[name] = noliParry.cloneDefaultProfile(name)
+        end
+        return Settings.NoliParryProfiles[name], name
+    end
+
+    local editorLabel
+    local profileEnableToggle
+    local minDistSlider
+    local maxDistSlider
+    local triggerTtcSlider
+    local autoFaceToggle
+    local turnSpeedSlider
+    local resonanceToggle
+    local shedAntiKBToggle
+    local shedKBKeepSlider
+
+    function noliParry.syncEditorControls()
+        local prof, name = getEditingNoliProfile()
+        local isJane = name == "Jane Doe"
+        local isShed = name == "Shedletsky"
+        isSyncingNoliEditor = true
+        runElevated(function()
+            if editorLabel then
+                editorLabel:SetText("Editing: " .. name)
+            end
+            if profileEnableToggle then
+                profileEnableToggle:SetValue(prof.Enabled == true)
+            end
+            if minDistSlider then
+                minDistSlider:SetValue(math.clamp(tonumber(prof.MinDistance) or 42, 15, 70))
+            end
+            if maxDistSlider then
+                maxDistSlider:SetValue(math.clamp(tonumber(prof.MaxDistance) or 105, 40, 125))
+            end
+            if triggerTtcSlider then
+                triggerTtcSlider:SetValue(math.clamp(tonumber(prof.TriggerTTC) or 1.06, 0.40, 1.60))
+            end
+            if autoFaceToggle then
+                autoFaceToggle:SetValue(prof.AutoFace == true)
+            end
+            if turnSpeedSlider then
+                turnSpeedSlider:SetValue(math.clamp(tonumber(prof.TurnSpeed) or 85, 1, 100))
+            end
+            if resonanceToggle then
+                resonanceToggle:SetValue(prof.RequireResonance == true)
+                setElementVisible(resonanceToggle, isJane)
+            end
+            if shedAntiKBToggle then
+                shedAntiKBToggle:SetValue(prof.AntiKnockback ~= false)
+                setElementVisible(shedAntiKBToggle, isShed)
+            end
+            if shedKBKeepSlider then
+                shedKBKeepSlider:SetValue(math.clamp(tonumber(prof.KnockbackKeep) or 25, 0, 100))
+                setElementVisible(shedKBKeepSlider, isShed)
+            end
+        end)
+        isSyncingNoliEditor = false
+    end
+
+    NoliParryGroup:AddDropdown("EditNoliSurvivorDropdown", {
+        Values = noliParry.OPTIONS,
+        Default = Settings.SelectedNoliParrySurvivor,
+        Multi = false,
+        Text = "Edit Survivor",
+        Tooltip = "Select a survivor to enable or customize its Noli Void Rush parry settings.",
+        Callback = function(selected)
+            if type(selected) == "string" and noliParry.DEFAULTS[selected] then
+                Settings.SelectedNoliParrySurvivor = selected
+                noliParry.syncEditorControls()
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    local initialProf, initialName = getEditingNoliProfile()
+    editorLabel = NoliParryGroup:AddLabel("Editing: " .. initialName, false)
+
+    profileEnableToggle = NoliParryGroup:AddToggle("NoliProfileEnabled", {
+        Text = "Enable for Selected Survivor",
+        Tooltip = "Enables or disables Noli Void Rush parry for the selected survivor.",
+        Default = initialProf.Enabled == true,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.Enabled = value
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    minDistSlider = NoliParryGroup:AddSlider("NoliMinDistance", {
+        Text = "Min Distance (Studs)",
+        Tooltip = "Ignore Void Rush if Noli is closer than this distance so you do not get grabbed mid-windup.",
+        Default = initialProf.MinDistance or 42,
+        Min = 15,
+        Max = 70,
+        Rounding = 0,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.MinDistance = math.clamp(math.round(value), 15, 70)
+            if (tonumber(prof.MaxDistance) or 105) <= prof.MinDistance + 4 then
+                prof.MaxDistance = math.clamp(prof.MinDistance + 10, 40, 125)
+                if maxDistSlider then
+                    isSyncingNoliEditor = true
+                    runElevated(function()
+                        maxDistSlider:SetValue(prof.MaxDistance)
+                    end)
+                    isSyncingNoliEditor = false
+                end
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    maxDistSlider = NoliParryGroup:AddSlider("NoliMaxDistance", {
+        Text = "Max Distance (Studs)",
+        Tooltip = "Maximum distance to track and parry an incoming Noli Void Rush.",
+        Default = initialProf.MaxDistance or 105,
+        Min = 40,
+        Max = 125,
+        Rounding = 0,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.MaxDistance = math.clamp(math.round(value), math.max(40, (tonumber(prof.MinDistance) or 42) + 5), 125)
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    triggerTtcSlider = NoliParryGroup:AddSlider("NoliTriggerTTC", {
+        Text = "Trigger Timing (TTC s)",
+        Tooltip = "Base timing before auto-ping lead (Jane Doe ~1.06s, Shedletsky ~0.66s). Higher = fires earlier; lower = fires later.",
+        Default = initialProf.TriggerTTC or 1.06,
+        Min = 0.40,
+        Max = 1.60,
+        Rounding = 2,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.TriggerTTC = math.round(math.clamp(value, 0.40, 1.60) * 100) / 100
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    autoFaceToggle = NoliParryGroup:AddToggle("NoliAutoFace", {
+        Text = "Auto Face Noli",
+        Tooltip = "Automatically turns and tracks Noli horizontally during Hatchet windup & swing.",
+        Default = initialProf.AutoFace == true,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.AutoFace = value
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    turnSpeedSlider = NoliParryGroup:AddSlider("NoliTurnSpeed", {
+        Text = "Turn Speed",
+        Tooltip = "1 = very slow turn, 40 = normal Forsaken turn speed, 85 = fast Void Rush tracking, 100 = instant snap.",
+        Default = initialProf.TurnSpeed or 85,
+        Min = 1,
+        Max = 100,
+        Rounding = 0,
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof = getEditingNoliProfile()
+            prof.TurnSpeed = math.clamp(math.round(value), 1, 100)
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    resonanceToggle = NoliParryGroup:AddToggle("NoliJaneRequireResonance", {
+        Text = "Require Resonance (Jane Doe)",
+        Tooltip = "Off: with Resonance, stuns Noli before Void Rush hits; without Resonance, fires immediately when Noli is point-blank (<=16.5 studs) or the instant Void Rush #1 hits so Hatchet hits during Hit Endlag before Noli can sidestep. On: only counters when Resonance is active.",
+        Default = initialProf.RequireResonance == true,
+        Visible = initialName == "Jane Doe",
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof, name = getEditingNoliProfile()
+            if name == "Jane Doe" then
+                prof.RequireResonance = value
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    shedAntiKBToggle = NoliParryGroup:AddToggle("NoliShedAntiKnockback", {
+        Text = "Subtle Knockback Reduction",
+        Tooltip = "Scales Void Rush knockback using Knockback Kept (%) during Shedletsky's Slash so you are not pushed out of Slash range if Void Rush clips you.",
+        Default = initialProf.AntiKnockback ~= false,
+        Visible = initialName == "Shedletsky",
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof, name = getEditingNoliProfile()
+            if name == "Shedletsky" then
+                prof.AntiKnockback = value
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    shedKBKeepSlider = NoliParryGroup:AddSlider("NoliShedKBKeep", {
+        Text = "Knockback Kept",
+        Tooltip = "How much Void Rush knockback Shedletsky still takes when Subtle Knockback Reduction is ON (0% = none, 25% = subtle slide, 100% = full).",
+        Default = math.clamp(tonumber(initialProf.KnockbackKeep) or 25, 0, 100),
+        Min = 0,
+        Max = 100,
+        Rounding = 0,
+        Suffix = "%",
+        Visible = initialName == "Shedletsky",
+        Callback = function(value)
+            if isSyncingNoliEditor then
+                return
+            end
+            local prof, name = getEditingNoliProfile()
+            if name == "Shedletsky" then
+                prof.KnockbackKeep = math.clamp(math.round(value), 0, 100)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+end)()
 
 -- Skins Tab
 local SkinsGroup = Tabs.Skins:AddLeftGroupbox("Local Skins", "user")
@@ -1261,9 +1775,6 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
         saveSettingsToDisk(false)
     end,
 })
-
-SkinsGroup:AddDivider()
-local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...", true)
 
 -- Recommendations Tab
 ;(function()
@@ -1292,9 +1803,16 @@ local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...",
         "Shedletsky:\n"
             .. "• Entanglement Max Distance: 22 studs\n"
             .. "• Turn Speed: 80\n\n"
-            .. "Jane Doe:\n"
+            .. "Jane Doe (1x1x1x1):\n"
             .. "• Entanglement Max Distance: 27 studs\n"
             .. "• Turn Speed: 70\n\n"
+            .. "Jane Doe (Noli Void Rush):\n"
+            .. "• Min Distance: 15 studs, Max Distance: 105 studs\n"
+            .. "• Trigger Timing (TTC): 1.06s (ping added auto), Turn Speed: 80\n\n"
+            .. "Shedletsky (Noli Void Rush):\n"
+            .. "• Min Distance: 30 studs, Max Distance: 125 studs\n"
+            .. "• Trigger Timing (TTC): 0.67s (ping added auto), Turn Speed: 80\n"
+            .. "• Subtle Knockback Reduction: ON (50% Kept)\n\n"
             .. "These values are already loaded as the default settings for first-time users.",
         true
     )
@@ -1320,6 +1838,19 @@ local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...",
             Settings.SurvivorParryProfiles.Shedletsky.TurnSpeed = 80
             Settings.SurvivorParryProfiles["Jane Doe"].MaxDistance = 27
             Settings.SurvivorParryProfiles["Jane Doe"].TurnSpeed = 70
+            Settings.NoliParryProfiles["Jane Doe"].MinDistance = 15
+            Settings.NoliParryProfiles["Jane Doe"].MaxDistance = 105
+            Settings.NoliParryProfiles["Jane Doe"].TriggerTTC = 1.06
+            Settings.NoliParryProfiles["Jane Doe"].TurnSpeed = 80
+            Settings.NoliParryProfiles["Jane Doe"].RequireResonance = false
+            Settings.NoliParryProfiles["Jane Doe"].TimingRevision = 6
+            Settings.NoliParryProfiles.Shedletsky.MinDistance = 30
+            Settings.NoliParryProfiles.Shedletsky.MaxDistance = 125
+            Settings.NoliParryProfiles.Shedletsky.TriggerTTC = 0.67
+            Settings.NoliParryProfiles.Shedletsky.TurnSpeed = 80
+            Settings.NoliParryProfiles.Shedletsky.AntiKnockback = true
+            Settings.NoliParryProfiles.Shedletsky.KnockbackKeep = 50
+            Settings.NoliParryProfiles.Shedletsky.TimingRevision = 9
 
             runElevated(function()
                 if Options.KillerAutoParryRangeSlider then
@@ -1328,6 +1859,9 @@ local LegacyStatusLabel = SkinsGroup:AddLabel("Initializing Legacy Two Time...",
             end)
         syncGWEditorControls()
         syncSurvivorEditorControls()
+        if noliParry.syncEditorControls then
+            noliParry.syncEditorControls()
+        end
         saveSettingsToDisk(true)
         notify("Recommendations", "Applied all recommended settings and saved config.", 2.4)
     end,
@@ -1612,6 +2146,13 @@ ToolkitState.override(Network, "FireServerConnection", function(self, route, con
         end
 
         return
+    end
+
+    if route == "UseActorAbility"
+        and connectionType == "REMOTE_EVENT"
+        and abilityName == "Slash"
+        and noliParry.triggerManualSlashKnockback then
+        noliParry.triggerManualSlashKnockback()
     end
 
     return originalFireServerConnection(self, route, connectionType, ...)
@@ -2918,7 +3459,7 @@ local function isSurvivorCounterReady(character, spec, profile, killerModel)
         if spec.IsJaneDoe and type(myActor.State) == "table" and myActor.State.IsCrystalEquipped == true then
             return false
         end
-        if type(myActor.Cooldowns) == "table" and myActor.Cooldowns[spec.Ability] ~= nil then
+        if noliParry.isActorCooldownActive(myActor, spec.Ability) then
             return false
         end
         local ab = myActor.Behavior and myActor.Behavior.Abilities and myActor.Behavior.Abilities[spec.Ability]
@@ -3121,7 +3662,7 @@ local function tryFireEntanglementCounter(character, spec, profile, killerModel,
             return
         end
         local myActor = getActorForCharacter(character)
-        local didEnterCooldown = (type(myActor) == "table" and type(myActor.Cooldowns) == "table" and myActor.Cooldowns[spec.Ability] ~= nil)
+        local didEnterCooldown = noliParry.isActorCooldownActive(myActor, spec.Ability)
             or not isAbilityOffCooldown(getAbilityButton(spec.Ability))
         local wasHelplessBlocked = (character:GetAttribute("AbilitiesDisabled") == true) and not didEnterCooldown
 
@@ -3426,19 +3967,1016 @@ ToolkitState.connect(RunService.Heartbeat, function()
     end
 end)
 
-local lastLabelTexts = {}
-local function setStatusLabel(label, key, text)
-    if lastLabelTexts[key] ~= text then
-        local ok = runElevated(function()
-            if not Library.Unloaded then
-                label:SetText(text)
+;(function()
+    local state = {
+        CountersFired = 0,
+        LastCounterTime = 0,
+        LastTriggerReason = "none",
+        LastSkipReason = "none",
+        LastNotification = 0,
+        TriggeredKillers = setmetatable({}, { __mode = "k" }),
+        FaceKiller = nil,
+        FaceUntil = 0,
+        FaceTurnSpeed = 85,
+        SavedAutoRotateHumanoid = nil,
+        SavedAutoRotateValue = true,
+        Kinematics = setmetatable({}, { __mode = "k" }),
+        DashStartedAt = setmetatable({}, { __mode = "k" }),
+        LastDashingAt = setmetatable({}, { __mode = "k" }),
+        AimLockedSince = setmetatable({}, { __mode = "k" }),
+        LastTimesHitChar = nil,
+        LastTimesHit = 0,
+        AnimCacheLoaded = false,
+        DashAnimIds = {},
+    }
+    noliParry.State = state
+
+    function noliParry.isNoliModel(killerModel)
+        if not killerModel then
+            return false
+        end
+        return string.find(string.lower(killerModel.Name), "noli", 1, true) ~= nil
+    end
+
+    local function collectDashAnimTable(tbl, outSet)
+        if type(tbl) ~= "table" then
+            return
+        end
+        for key, val in pairs(tbl) do
+            if type(val) == "string" then
+                if key == "StartDashInit" or key == "LoopDashInit" or key == "StartDashCombo" or key == "LoopDashCombo" then
+                    local id = normalizeAssetId(val)
+                    if id then
+                        outSet[id] = true
+                    end
+                end
+            elseif type(val) == "table" then
+                collectDashAnimTable(val, outSet)
             end
-        end)
-        if ok then
-            lastLabelTexts[key] = text
         end
     end
-end
+
+    local function ensureDashAnimCache()
+        if state.AnimCacheLoaded then
+            return state.DashAnimIds
+        end
+        state.AnimCacheLoaded = true
+        local assets = ReplicatedStorage:FindFirstChild("Assets")
+        local killersFolder = assets and assets:FindFirstChild("Killers")
+        if killersFolder then
+            for _, kAsset in ipairs(killersFolder:GetChildren()) do
+                if noliParry.isNoliModel(kAsset) then
+                    local cfg = kAsset:FindFirstChild("Config")
+                    if cfg and cfg:IsA("ModuleScript") then
+                        local ok, mod = pcall(require, cfg)
+                        if ok and type(mod) == "table" and type(mod.Animations) == "table" then
+                            collectDashAnimTable(mod.Animations.VoidRush, state.DashAnimIds)
+                        end
+                    end
+                end
+            end
+        end
+        local skinsRoot = assets and assets:FindFirstChild("Skins")
+        local killerSkins = skinsRoot and skinsRoot:FindFirstChild("Killers")
+        local noliSkins = killerSkins and killerSkins:FindFirstChild("Noli")
+        if noliSkins then
+            for _, skinFolder in ipairs(noliSkins:GetChildren()) do
+                local cfg = skinFolder:FindFirstChild("Config")
+                if cfg and cfg:IsA("ModuleScript") then
+                    local ok, mod = pcall(require, cfg)
+                    if ok and type(mod) == "table" and type(mod.Animations) == "table" then
+                        collectDashAnimTable(mod.Animations.VoidRush, state.DashAnimIds)
+                    end
+                end
+            end
+        end
+        return state.DashAnimIds
+    end
+
+    function noliParry.restoreAutoRotate()
+        local hum = state.SavedAutoRotateHumanoid
+        if hum and hum.Parent then
+            pcall(function()
+                hum.AutoRotate = state.SavedAutoRotateValue
+            end)
+        end
+        state.SavedAutoRotateHumanoid = nil
+        state.SavedAutoRotateValue = true
+    end
+
+    function noliParry.resetState()
+        state.FaceKiller = nil
+        state.FaceUntil = 0
+        state.SuppressKBKiller = nil
+        state.SuppressKBUntil = 0
+        state.ParryStartPos = nil
+        state.TriggeredKillers = setmetatable({}, { __mode = "k" })
+        state.Kinematics = setmetatable({}, { __mode = "k" })
+        state.DashStartedAt = setmetatable({}, { __mode = "k" })
+        state.LastDashingAt = setmetatable({}, { __mode = "k" })
+        state.AimLockedSince = setmetatable({}, { __mode = "k" })
+        state.LastTimesHitChar = nil
+        state.LastTimesHit = 0
+        noliParry.restoreAutoRotate()
+    end
+
+    function noliParry.getSurvivorSpec()
+        local character = LocalPlayer.Character
+        if not character or character.Parent ~= SurvivorsFolder then
+            return nil, nil, nil
+        end
+        local spec = noliParry.SPECS[character.Name]
+        if not spec then
+            return nil, nil, nil
+        end
+        local profile = Settings.NoliParryProfiles[spec.ProfileKey]
+        if type(profile) ~= "table" then
+            profile = noliParry.cloneDefaultProfile(spec.ProfileKey)
+            Settings.NoliParryProfiles[spec.ProfileKey] = profile
+        end
+        return character, spec, profile
+    end
+
+    function noliParry.hasHallucination(character)
+        if character then
+            local attr = character:GetAttribute("Hallucination")
+            if attr == true or (type(attr) == "number" and attr > 0) then
+                return true
+            end
+        end
+        if type(StatusesModule) == "table" then
+            local current = StatusesModule.CurrentStatuses
+            if type(current) == "table" then
+                local lpTable = current[LocalPlayer]
+                if type(lpTable) == "table" and lpTable.Hallucination ~= nil then
+                    return true
+                end
+                if character and type(current[character]) == "table" and current[character].Hallucination ~= nil then
+                    return true
+                end
+            end
+            local ok, has = pcall(function()
+                return StatusesModule:PlayerHasStatus(LocalPlayer, "Hallucination") ~= nil
+            end)
+            if ok and has then
+                return true
+            end
+        end
+        return false
+    end
+
+    function noliParry.isReady(character, spec, profile, killerModel)
+        if not Settings.NoliParryEnabled or not profile or profile.Enabled ~= true then
+            return false
+        end
+        if (os.clock() - state.LastCounterTime) < 1.2 then
+            return false
+        end
+        if killerModel and isKillerStunImmune(killerModel) then
+            return false
+        end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then
+            return false
+        end
+        if character:GetAttribute("Ragdolling") == true
+            or character:GetAttribute("IsRagdolled") == true
+            or character:GetAttribute("AbilitiesDisabled") == true then
+            return false
+        end
+        if type(StatusesModule) == "table" then
+            local current = StatusesModule.CurrentStatuses
+            if type(current) == "table" and type(current[LocalPlayer]) == "table" then
+                if current[LocalPlayer].Helpless ~= nil or current[LocalPlayer].Stunned ~= nil then
+                    return false
+                end
+            end
+        end
+
+        local myActor = getActorForCharacter(character)
+        if type(myActor) == "table" then
+            if spec.IsJaneDoe and type(myActor.State) == "table" and myActor.State.IsCrystalEquipped == true then
+                return false
+            end
+            if noliParry.isActorCooldownActive(myActor, spec.Ability) then
+                return false
+            end
+            local ab = myActor.Behavior and myActor.Behavior.Abilities and myActor.Behavior.Abilities[spec.Ability]
+            if type(ab) == "table" and ab.Disabled == true then
+                return false
+            end
+        end
+
+        if not isAbilityOffCooldown(getAbilityButton(spec.Ability)) then
+            return false
+        end
+
+        if spec.IsJaneDoe and profile.RequireResonance == true and not doesKillerHaveResonance(killerModel) then
+            return false
+        end
+
+        return true
+    end
+
+    -- Forsaken ExperimentalReplication sets AssemblyLinearVelocity ~0 on remote characters;
+    -- sample QueryHitbox across a ~60ms sliding window so batched packets never spike speed to 89+.
+    function noliParry.sampleKillerKinematics(killerModel, now)
+        local root = killerModel:FindFirstChild("HumanoidRootPart")
+        if not root or not root:IsA("BasePart") then
+            return nil, Vector3.zero, nil
+        end
+        local qh = killerModel:FindFirstChild("QueryHitbox")
+        local isRep = CollectionService:HasTag(killerModel, "Replicating")
+        local lookPart = if (isRep and qh and qh:IsA("BasePart")) then qh else root
+        local pos = lookPart.Position
+        local lv = lookPart.CFrame.LookVector
+        local curYaw = math.atan2(lv.X, lv.Z)
+
+        local entry = state.Kinematics[killerModel]
+        if not entry then
+            local initVel = root.AssemblyLinearVelocity
+            entry = {
+                Pos = pos,
+                Vel = initVel,
+                YawRate = 0,
+                History = { { t = now, pos = pos, yaw = curYaw } },
+                LastMovedPos = pos,
+                LastMovedAt = now,
+            }
+            state.Kinematics[killerModel] = entry
+            return pos, initVel, lookPart, 0
+        end
+
+        entry.Pos = pos
+        local hist = entry.History
+        if (pos - entry.LastMovedPos).Magnitude >= 0.05 then
+            entry.LastMovedPos = pos
+            entry.LastMovedAt = now
+            table.insert(hist, { t = now, pos = pos, yaw = curYaw })
+        elseif (now - entry.LastMovedAt) > 0.14 then
+            table.clear(hist)
+            table.insert(hist, { t = now, pos = pos, yaw = curYaw })
+            entry.Vel = root.AssemblyLinearVelocity
+            entry.YawRate = 0
+        end
+
+        while #hist > 2 and (now - hist[1].t) > 0.075 do
+            table.remove(hist, 1)
+        end
+
+        local ref = hist[1]
+        if ref and (now - ref.t) >= 0.035 then
+            local dt = now - ref.t
+            local instVel = (pos - ref.pos) / dt
+            local maxCap = if noliParry.isNoliModel(killerModel) then 62 else 85
+            if instVel.Magnitude > maxCap then
+                instVel = instVel.Unit * maxCap
+            end
+            entry.Vel = entry.Vel:Lerp(instVel, 0.90)
+
+            local dYaw = curYaw - (ref.yaw or curYaw)
+            if dYaw > math.pi then
+                dYaw -= math.pi * 2
+            elseif dYaw < -math.pi then
+                dYaw += math.pi * 2
+            end
+            local instYawRate = math.clamp(dYaw / dt, -6.8, 6.8)
+            entry.YawRate = (entry.YawRate or 0) * 0.2 + instYawRate * 0.8
+        end
+
+        local asmVel = root.AssemblyLinearVelocity
+        local vel = if not isRep and asmVel.Magnitude > entry.Vel.Magnitude then asmVel else entry.Vel
+        return pos, vel, lookPart, entry.YawRate or 0
+    end
+
+    function noliParry.isVoidRushDashing(killerModel, speed)
+        if killerModel:GetAttribute("Stunned") == true or isKillerStunImmune(killerModel) then
+            return false, nil
+        end
+        local vrState = killerModel:GetAttribute("VoidRushState")
+        if vrState == "Charging" or vrState == "ChargingCancelled" then
+            return false, nil
+        end
+        if vrState == "Dashing" then
+            return true, "VoidRushState=Dashing"
+        end
+        if speed < 28 then
+            return false, nil
+        end
+
+        local dashIds = ensureDashAnimCache()
+        local hum = killerModel:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                if track.IsPlaying then
+                    local anim = track.Animation
+                    local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+                    if animId and dashIds[animId] == true then
+                        return true, "VoidRush dash anim"
+                    end
+                    local trackName = (anim and anim.Name) or track.Name
+                    if type(trackName) == "string"
+                        and (string.find(trackName, "DashInit", 1, true) ~= nil
+                            or string.find(trackName, "DashCombo", 1, true) ~= nil) then
+                        return true, "VoidRush track"
+                    end
+                end
+            end
+        end
+        return false, nil
+    end
+
+    function noliParry.triggerManualSlashKnockback()
+        local character, spec, profile = noliParry.getSurvivorSpec()
+        if not character or not spec or not profile or spec.IsJaneDoe or profile.AntiKnockback == false then
+            return
+        end
+        local myRoot = character:FindFirstChild("HumanoidRootPart")
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        if not myRoot or not myRoot:IsA("BasePart") or not myHum or myHum.Health <= 0 then
+            return
+        end
+        if character:GetAttribute("AbilitiesDisabled") == true then
+            return
+        end
+        local myActor = getActorForCharacter(character)
+        if type(myActor) == "table" and noliParry.isActorCooldownActive(myActor, spec.Ability) then
+            return
+        end
+        if not isAbilityOffCooldown(getAbilityButton(spec.Ability)) then
+            return
+        end
+
+        local nearestNoli = nil
+        local nearestDist = math.huge
+        local myPos = myRoot.Position
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if noliParry.isNoliModel(killer) then
+                local kRoot = killer:FindFirstChild("HumanoidRootPart")
+                if kRoot and kRoot:IsA("BasePart") then
+                    local dist = (kRoot.Position - myPos).Magnitude
+                    if dist < nearestDist then
+                        nearestDist = dist
+                        nearestNoli = killer
+                    end
+                end
+            end
+        end
+
+        if nearestNoli then
+            state.ParryStartPos = myPos
+            state.SuppressKBKiller = nearestNoli
+            state.SuppressKBUntil = os.clock() + (spec.Windup or 0.55) + 0.45
+        end
+    end
+
+    function noliParry.suppressKnockback(myRoot, killerPos, keepPct)
+        if not myRoot or not myRoot:IsA("BasePart") then
+            return
+        end
+        local keepScale = math.clamp((tonumber(keepPct) or 25) / 100, 0, 1)
+        if keepScale >= 0.99 then
+            return
+        end
+        local maxSlide = if keepScale <= 0.01 then 0 else (1.0 + keepScale * 5.5)
+        local maxAwaySpeed = if keepScale <= 0.01 then 0 else (4.0 + keepScale * 36.0)
+
+        local myPos = myRoot.Position
+        local awayDir = Vector3.zero
+        if typeof(killerPos) == "Vector3" then
+            local flatAway = Vector3.new(myPos.X - killerPos.X, 0, myPos.Z - killerPos.Z)
+            if flatAway.Magnitude > 0.05 then
+                awayDir = flatAway.Unit
+            end
+        end
+
+        local startPos = state.ParryStartPos
+        local slidAway = 0
+        if startPos and awayDir.Magnitude > 0.5 then
+            slidAway = Vector3.new(myPos.X - startPos.X, 0, myPos.Z - startPos.Z):Dot(awayDir)
+        end
+        local reachedSlideCap = (keepScale <= 0.01) or (slidAway >= maxSlide)
+
+        for _, child in ipairs(myRoot:GetChildren()) do
+            if child:IsA("LinearVelocity") then
+                if reachedSlideCap then
+                    pcall(function()
+                        child:Destroy()
+                    end)
+                elseif child:GetAttribute("__FT_NoliKBDamped") ~= true then
+                    child:SetAttribute("__FT_NoliKBDamped", true)
+                    pcall(function()
+                        if child.VelocityConstraintMode == Enum.VelocityConstraintMode.Line then
+                            child.LineVelocity = child.LineVelocity * keepScale
+                        elseif child.VelocityConstraintMode == Enum.VelocityConstraintMode.Vector then
+                            child.VectorVelocity = child.VectorVelocity * keepScale
+                        elseif child.VelocityConstraintMode == Enum.VelocityConstraintMode.Plane then
+                            child.PlaneVelocity = child.PlaneVelocity * keepScale
+                        end
+                    end)
+                end
+            elseif child:IsA("BodyVelocity") then
+                if reachedSlideCap then
+                    pcall(function()
+                        child:Destroy()
+                    end)
+                elseif child:GetAttribute("__FT_NoliKBDamped") ~= true then
+                    child:SetAttribute("__FT_NoliKBDamped", true)
+                    pcall(function()
+                        child.Velocity = child.Velocity * keepScale
+                    end)
+                end
+            elseif child:IsA("BodyForce") or child:IsA("VectorForce") then
+                if reachedSlideCap then
+                    pcall(function()
+                        child:Destroy()
+                    end)
+                elseif child:GetAttribute("__FT_NoliKBDamped") ~= true then
+                    child:SetAttribute("__FT_NoliKBDamped", true)
+                    pcall(function()
+                        child.Force = child.Force * keepScale
+                    end)
+                end
+            elseif child:IsA("BodyPosition") then
+                if reachedSlideCap then
+                    pcall(function()
+                        child:Destroy()
+                    end)
+                end
+            end
+        end
+
+        local vel = myRoot.AssemblyLinearVelocity
+        local flatVel = Vector3.new(vel.X, 0, vel.Z)
+        local newFlat = flatVel
+        if awayDir.Magnitude > 0.5 then
+            local awaySpeed = flatVel:Dot(awayDir)
+            if awaySpeed > 0 then
+                local targetAway = if reachedSlideCap then 0 else math.min(awaySpeed, maxAwaySpeed)
+                if targetAway < awaySpeed then
+                    newFlat = flatVel - awayDir * (awaySpeed - targetAway)
+                end
+            end
+        elseif flatVel.Magnitude > maxAwaySpeed then
+            newFlat = if reachedSlideCap then Vector3.zero else flatVel.Unit * maxAwaySpeed
+        end
+
+        -- Void Rush can also knock Shedletsky sideways/along Noli's dash vector after clipping past him.
+        -- Since Slash disables sprinting, any horizontal speed above normal walk speed (~16) is knockback.
+        local maxAnySpeed = if reachedSlideCap then 14 else math.max(16, maxAwaySpeed)
+        if newFlat.Magnitude > maxAnySpeed then
+            newFlat = newFlat.Unit * maxAnySpeed
+        end
+
+        local maxY = if keepScale <= 0.01 then 2 else (4 + keepScale * 8)
+        local newY = if vel.Y > maxY then maxY else vel.Y
+        if (newFlat - flatVel).Magnitude > 0.05 or newY ~= vel.Y then
+            myRoot.AssemblyLinearVelocity = Vector3.new(newFlat.X, newY, newFlat.Z)
+        end
+    end
+
+    local function tryFireCounter(character, spec, profile, killerModel, reasonLabel, dist, ttc)
+        local now = os.clock()
+        local prev = state.TriggeredKillers[killerModel]
+        if prev and (now - prev) < 1.8 then
+            return false
+        end
+        if not noliParry.isReady(character, spec, profile, killerModel) then
+            return false
+        end
+
+        local hadResonance = spec.IsJaneDoe and doesKillerHaveResonance(killerModel)
+        state.TriggeredKillers[killerModel] = now
+        state.LastCounterTime = now
+        local statusTag = if not spec.IsJaneDoe then " [Stun]" elseif hadResonance then " [Resonance]" else " [NoResonance]"
+        state.LastTriggerReason = reasonLabel .. statusTag
+
+        if profile.AutoFace == true and killerModel then
+            local turnSpeed = math.clamp(tonumber(profile.TurnSpeed) or 85, 1, 100)
+            local myHum = character:FindFirstChildOfClass("Humanoid")
+            if myHum and state.SavedAutoRotateHumanoid ~= myHum then
+                noliParry.restoreAutoRotate()
+                state.SavedAutoRotateHumanoid = myHum
+                state.SavedAutoRotateValue = myHum.AutoRotate
+                myHum.AutoRotate = false
+            end
+            state.FaceTurnSpeed = turnSpeed
+            if turnSpeed >= 100 then
+                local myRoot = character:FindFirstChild("HumanoidRootPart")
+                local kPos, kVel, kRoot = noliParry.sampleKillerKinematics(killerModel, now)
+                if myRoot and kRoot and myRoot:IsA("BasePart") then
+                    faceKillerHorizontally(myRoot, kRoot, 0.016, turnSpeed, true, kVel, kPos)
+                end
+            end
+            state.FaceKiller = killerModel
+            state.FaceUntil = now + (spec.Windup or 0.75) + 0.35
+        end
+
+        if not spec.IsJaneDoe and profile.AntiKnockback ~= false and killerModel then
+            local myRoot = character:FindFirstChild("HumanoidRootPart")
+            if myRoot and myRoot:IsA("BasePart") then
+                state.ParryStartPos = myRoot.Position
+                state.SuppressKBKiller = killerModel
+                state.SuppressKBUntil = now + (spec.Windup or 0.55) + 0.45
+            end
+        end
+
+        pcall(originalFireServerConnection, Network, "UseActorAbility", "REMOTE_EVENT", spec.Ability)
+
+        local sentAt = now
+        task.delay(0.18, function()
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+                return
+            end
+            local myActor = getActorForCharacter(character)
+            local didEnterCooldown = noliParry.isActorCooldownActive(myActor, spec.Ability)
+                or not isAbilityOffCooldown(getAbilityButton(spec.Ability))
+            if not didEnterCooldown and character:GetAttribute("AbilitiesDisabled") == true then
+                if state.FaceKiller == killerModel then
+                    state.FaceKiller = nil
+                    noliParry.restoreAutoRotate()
+                end
+                return
+            end
+
+            state.CountersFired += 1
+            if (sentAt - state.LastNotification) >= 1.5 then
+                state.LastNotification = sentAt
+                local resMsg = if not spec.IsJaneDoe then (spec.Ability .. " Stun") elseif hadResonance then "Resonance Stun" else "Helpless"
+                notify(
+                    "Noli Void Rush Parry",
+                    string.format("Used %s vs Noli (%.1fst, TTC %.2fs) [%s]", spec.Ability, dist, ttc, resMsg),
+                    2.2
+                )
+            end
+        end)
+
+        return true
+    end
+
+    local function getNetworkLeadSeconds()
+        local pingMs = 60
+        pcall(function()
+            local statsSvc = game:GetService("Stats")
+            local net = statsSvc and statsSvc:FindFirstChild("Network")
+            local ssi = net and net:FindFirstChild("ServerStatsItem")
+            local dp = ssi and ssi:FindFirstChild("Data Ping")
+            if dp then
+                pingMs = tonumber((dp :: any):GetValue()) or 60
+            end
+        end)
+        return math.clamp((pingMs / 1000) * 1.25, 0.04, 0.25)
+    end
+
+    local function scanNoliVoidRushFast()
+        if not Settings.NoliParryEnabled then
+            return
+        end
+        local character, spec, profile = noliParry.getSurvivorSpec()
+        if not character or not spec or not profile or profile.Enabled ~= true then
+            return
+        end
+        local myRoot = character:FindFirstChild("HumanoidRootPart")
+        if not myRoot or not myRoot:IsA("BasePart") then
+            return
+        end
+
+        local now = os.clock()
+        local myPos = myRoot.Position
+        local minRange = math.clamp(tonumber(profile.MinDistance) or 42, 15, 70)
+        local maxRange = math.clamp(tonumber(profile.MaxDistance) or 105, minRange + 5, 125)
+        local targetTtc = math.clamp(tonumber(profile.TriggerTTC) or 1.06, 0.40, 1.60)
+        local netLead = getNetworkLeadSeconds()
+
+        local curTimesHit = tonumber(character:GetAttribute("TimesHit")) or 0
+        local justGotHit = false
+        if state.LastTimesHitChar ~= character then
+            state.LastTimesHitChar = character
+            state.LastTimesHit = curTimesHit
+        elseif curTimesHit > state.LastTimesHit then
+            justGotHit = true
+            state.LastTimesHit = curTimesHit
+        elseif curTimesHit < state.LastTimesHit then
+            state.LastTimesHit = curTimesHit
+        end
+
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if noliParry.isNoliModel(killer) then
+                local vrAttr = killer:GetAttribute("VoidRushState")
+                if vrAttr == "Dashing" then
+                    if not state.DashStartedAt[killer] then
+                        state.DashStartedAt[killer] = now
+                    end
+                    state.LastDashingAt[killer] = now
+                else
+                    state.DashStartedAt[killer] = nil
+                    state.AimLockedSince[killer] = nil
+                end
+
+                local kPos, kVel, kRoot, kYawRate = noliParry.sampleKillerKinematics(killer, now)
+                if kPos and math.abs(kPos.Y - myPos.Y) <= 10 then
+                    local flatDelta = Vector3.new(myPos.X - kPos.X, 0, myPos.Z - kPos.Z)
+                    local flatDist = flatDelta.Magnitude
+                    local flatVel = Vector3.new(kVel.X, 0, kVel.Z)
+                    local speed = flatVel.Magnitude
+                    local isDashing, dashReason = noliParry.isVoidRushDashing(killer, speed)
+                    if isDashing then
+                        state.LastDashingAt[killer] = now
+                    end
+
+                    local hasResonance = (not spec.IsJaneDoe) or doesKillerHaveResonance(killer)
+
+                    -- WITHOUT Resonance (Jane Doe): if Jane Doe has Hallucination, skip completely because
+                    -- Noli only needs 1 Void Rush hit to slam and Helpless cannot stop it. Otherwise trigger
+                    -- immediately when Noli is point-blank (<=16.5 studs) or on the exact frame Void Rush #1 hits.
+                    if spec.IsJaneDoe and not hasResonance then
+                        state.AimLockedSince[killer] = nil
+                        if noliParry.hasHallucination(character) then
+                            state.LastSkipReason = "hallucinationNoResonance"
+                        elseif profile.RequireResonance ~= true then
+                            local firedNoRes = false
+                            if justGotHit then
+                                local recentDashAt = state.LastDashingAt[killer]
+                                local recentAttacker = character:GetAttribute("RecentAttacker")
+                                local killerUser = killer:GetAttribute("Username")
+                                local attackerMatches = (recentAttacker == nil or killerUser == nil or recentAttacker == killerUser)
+                                if recentDashAt and (now - recentDashAt) <= 0.85 and attackerMatches and flatDist <= 26 then
+                                    if hasProjectileClearPath(
+                                        Vector3.new(kPos.X, kPos.Y + 1.8, kPos.Z),
+                                        Vector3.new(myPos.X, myPos.Y + 1.8, myPos.Z),
+                                        killer
+                                    ) then
+                                        local detailReason = string.format("VoidRush Instant PostHit Helpless @ %.1fst", flatDist)
+                                        if tryFireCounter(character, spec, profile, killer, detailReason, flatDist, 0) then
+                                            firedNoRes = true
+                                        else
+                                            state.LastSkipReason = string.format("postHitNotReady @ %.1fst", flatDist)
+                                        end
+                                    end
+                                end
+                            end
+
+                            if not firedNoRes and isDashing and kRoot and flatDist <= 16.5 and flatDist >= 2.0 and speed >= 18 then
+                                local flatDirToMe = flatDelta.Unit
+                                local flatLook = Vector3.new(kRoot.CFrame.LookVector.X, 0, kRoot.CFrame.LookVector.Z)
+                                local lookDot = if flatLook.Magnitude > 0.05 then flatLook.Unit:Dot(flatDirToMe) else 0
+                                local moveDir = flatVel.Unit
+                                local moveDot = moveDir:Dot(flatDirToMe)
+                                local closingSpeed = math.min(flatVel:Dot(flatDirToMe), 62)
+                                local along = math.max(0, flatDelta:Dot(moveDir))
+                                local lateralOffset = (flatDelta - moveDir * along).Magnitude
+                                if lookDot >= 0.86
+                                    and moveDot >= 0.88
+                                    and closingSpeed >= 18
+                                    and lateralOffset <= 6.0
+                                    and hasProjectileClearPath(
+                                        Vector3.new(kPos.X, kPos.Y + 1.8, kPos.Z),
+                                        Vector3.new(myPos.X, myPos.Y + 1.8, myPos.Z),
+                                        killer
+                                    ) then
+                                    local detailReason = string.format("VoidRush Close Helpless @ %.1fst (v=%.0f)", flatDist, closingSpeed)
+                                    if tryFireCounter(character, spec, profile, killer, detailReason, flatDist, flatDist / closingSpeed) then
+                                        firedNoRes = true
+                                    else
+                                        state.LastSkipReason = string.format("closeHelplessNotReady @ %.1fst", flatDist)
+                                    end
+                                end
+                            end
+
+                            if firedNoRes then
+                                break
+                            end
+                        end
+                    elseif not spec.IsJaneDoe and noliParry.hasHallucination(character) then
+                        -- Skip Void Rush counter for Shedletsky while Hallucinated to avoid 1-hit slam trades.
+                        state.AimLockedSince[killer] = nil
+                        state.LastSkipReason = "shedHallucinationSkip"
+                    elseif flatDist >= minRange and flatDist <= maxRange and isDashing and kRoot then
+                        -- WITH Resonance: pre-hit stun parry with strict anti-bait & teammate targeting filters.
+                        local flatDirToMe = flatDelta.Unit
+                        local flatLook = Vector3.new(kRoot.CFrame.LookVector.X, 0, kRoot.CFrame.LookVector.Z)
+                        local lookUnit = if flatLook.Magnitude > 0.05 then flatLook.Unit else nil
+                        local lookDot = if lookUnit then lookUnit:Dot(flatDirToMe) else 0
+
+                        -- Detect Noli actively curving around a pillar/corner directly into us using his angular turn rate.
+                        -- VoidRush has up to 6.6x turn multiplier for the first 1.5s, so he can whip 90 deg in ~0.25s.
+                        local isCurvingAtMe = false
+                        local curveClosingSpeed = nil
+                        if lookUnit and vrAttr == "Dashing" and speed >= 26 and lookDot >= 0.68 and lookDot < 0.90 and math.abs(kYawRate or 0) >= 0.65 then
+                            local lookYaw = math.atan2(lookUnit.X, lookUnit.Z)
+                            local targetYaw = math.atan2(flatDirToMe.X, flatDirToMe.Z)
+                            local err = targetYaw - lookYaw
+                            if err > math.pi then
+                                err -= math.pi * 2
+                            elseif err < -math.pi then
+                                err += math.pi * 2
+                            end
+                            local absErr = math.abs(err)
+                            if err * kYawRate > 0 and absErr <= 0.82 then
+                                local tAlign = absErr / math.abs(kYawRate)
+                                if tAlign <= 0.28 then
+                                    isCurvingAtMe = true
+                                    local avgCos = if absErr > 0.01 then (math.sin(absErr) / absErr) else 1
+                                    curveClosingSpeed = math.min(speed * avgCos, 62)
+                                end
+                            end
+                        end
+
+                        if lookDot < 0.84 and not isCurvingAtMe then
+                            state.AimLockedSince[killer] = nil
+                            state.LastSkipReason = string.format("notLooking @ %.1fst (lookDot=%.2f)", flatDist, lookDot)
+                        else
+                            local moveDir
+                            local closingSpeed
+                            local isCornerCurve = false
+                            if isCurvingAtMe then
+                                moveDir = flatDirToMe
+                                closingSpeed = curveClosingSpeed
+                                isCornerCurve = true
+                            elseif speed >= 18 then
+                                local velDir = flatVel.Unit
+                                local velDot = velDir:Dot(flatDirToMe)
+                                -- When Noli curves sharply around a wall/pillar at dash speed, velocity history lags
+                                -- behind his real-time server LookVector (QueryHitbox). Trust LookVector immediately
+                                -- when Noli is locked directly onto us so 90-degree corner pops trigger without waiting
+                                -- for the velocity window to flush pre-turn samples.
+                                local sharpCurve = lookUnit ~= nil and vrAttr == "Dashing" and speed >= 28 and (
+                                    (lookDot >= 0.90 and velDot >= 0.55 and velDot < 0.88)
+                                    or (lookDot >= 0.93 and velDot >= -0.05 and velDot < 0.55)
+                                )
+                                if sharpCurve then
+                                    moveDir = lookUnit
+                                    closingSpeed = math.min(speed * lookDot, 62)
+                                    isCornerCurve = true
+                                else
+                                    moveDir = velDir
+                                    closingSpeed = math.min(flatVel:Dot(flatDirToMe), 62)
+                                end
+                            elseif vrAttr == "Dashing" and lookUnit then
+                                moveDir = lookUnit
+                                local dashAge = now - (state.DashStartedAt[killer] or now)
+                                local rampSpeed = math.clamp(120 * dashAge, 4, 60)
+                                closingSpeed = rampSpeed * math.max(0, lookDot)
+                            end
+
+                            if moveDir and closingSpeed then
+                                local moveDot = moveDir:Dot(flatDirToMe)
+                                local isEarlyLaunch = vrAttr == "Dashing" and speed < 18
+                                local along = math.max(0, flatDelta:Dot(moveDir))
+                                local lateralOffset = (flatDelta - moveDir * along).Magnitude
+                                local maxLateral = math.clamp(flatDist * 0.20, 6.0, 13.0)
+
+                                if moveDot >= 0.88 and (isEarlyLaunch or closingSpeed >= 14) and lateralOffset <= maxLateral then
+                                    if not state.AimLockedSince[killer] then
+                                        state.AimLockedSince[killer] = now
+                                    end
+                                    local lockedFor = now - state.AimLockedSince[killer]
+                                    local minLock = if isCornerCurve or (not spec.IsJaneDoe and speed >= 35 and lookDot >= 0.90)
+                                        then 0
+                                        elseif spec.IsJaneDoe then 0.08
+                                        else 0.04
+                                    if lockedFor < minLock then
+                                        state.LastSkipReason = string.format("confirmAim @ %.1fst (%.0fms)", flatDist, lockedFor * 1000)
+                                    else
+                                        -- Check if another alive survivor is directly in Noli's path closer than us.
+                                        local targetingOther = false
+                                        for _, other in ipairs(SurvivorsFolder:GetChildren()) do
+                                            if other ~= character then
+                                                local oHum = other:FindFirstChildOfClass("Humanoid")
+                                                local oRoot = other:FindFirstChild("HumanoidRootPart")
+                                                if oHum and oHum.Health > 0 and oRoot and oRoot:IsA("BasePart") then
+                                                    local oPos = oRoot.Position
+                                                    if math.abs(oPos.Y - kPos.Y) <= 10 then
+                                                        local oDelta = Vector3.new(oPos.X - kPos.X, 0, oPos.Z - kPos.Z)
+                                                        local oAlong = oDelta:Dot(moveDir)
+                                                        if oAlong > 1.5 and oAlong < (along - 3.0) then
+                                                            local oLat = (oDelta - moveDir * oAlong).Magnitude
+                                                            if oLat <= 7.0 and oLat < (lateralOffset + 1.5) then
+                                                                targetingOther = true
+                                                                break
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+
+                                        local kEye = Vector3.new(kPos.X, kPos.Y + 1.8, kPos.Z)
+                                        local myEye = Vector3.new(myPos.X, myPos.Y + 1.8, myPos.Z)
+                                        local hasLos = hasProjectileClearPath(kEye, myEye, killer)
+                                        if not hasLos and isCornerCurve and lookUnit and flatDist <= 55 then
+                                            local probePt = kEye + lookUnit * 5.0
+                                            hasLos = hasProjectileClearPath(kEye, probePt, killer)
+                                                and hasProjectileClearPath(probePt, myEye, killer)
+                                        end
+
+                                        if targetingOther then
+                                            state.LastSkipReason = string.format("targetingOther @ %.1fst", flatDist)
+                                        elseif hasLos then
+                                            -- Account for VoidRush's 120 studs/s^2 ramp up to 60 studs/s plus ping/replication lead.
+                                            local horizon = targetTtc + netLead
+                                            local v0 = math.clamp(closingSpeed, 0, 60)
+                                            local tRamp = math.clamp((60 - v0) / 120, 0, horizon)
+                                            local predictedTravel = v0 * tRamp + 60 * (tRamp * tRamp) + 60 * (horizon - tRamp)
+                                            local remainingDist = math.max(0, flatDist - (spec.HitReach or 8.5))
+                                            local effectiveSpeed = math.max(closingSpeed, predictedTravel / horizon)
+                                            local ttc = (remainingDist / effectiveSpeed) - netLead
+                                            if remainingDist <= predictedTravel then
+                                                local detailReason = string.format("%s @ %.1fst (v=%.0f, pingLead=%.0fms)", dashReason or "VoidRush", flatDist, v0, netLead * 1000)
+                                                if tryFireCounter(character, spec, profile, killer, detailReason, flatDist, math.max(0, ttc)) then
+                                                    break
+                                                else
+                                                    state.LastSkipReason = string.format("notReady @ %.1fst", flatDist)
+                                                end
+                                            else
+                                                state.LastSkipReason = string.format("waitTTC @ %.1fst (rem=%.1f > trav=%.1f)", flatDist, remainingDist, predictedTravel)
+                                            end
+                                        else
+                                            state.LastSkipReason = string.format("losBlocked @ %.1fst", flatDist)
+                                        end
+                                    end
+                                else
+                                    state.AimLockedSince[killer] = nil
+                                    state.LastSkipReason = string.format("cone @ %.1fst (dot=%.2f, lat=%.1f/%.1f)", flatDist, moveDot, lateralOffset, maxLateral)
+                                end
+                            else
+                                state.AimLockedSince[killer] = nil
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Intercept Forsaken's client-side "KB" remote directly so Void Rush knockback is scaled/blocked
+    -- BEFORE ReplicatedConnections spawns its 8000*mass LinearVelocity (works even when Noli Parry is OFF).
+    local utilModule = nil
+    pcall(function()
+        local mods = ReplicatedStorage:FindFirstChild("Modules")
+        local utils = mods and mods:FindFirstChild("Utilities")
+        local u = utils and utils:FindFirstChild("Util")
+        if u and u:IsA("ModuleScript") then
+            utilModule = (require :: any)(u)
+        end
+    end)
+
+    local kbConnEntry = nil
+    pcall(function()
+        if type(debug) == "table" and type((debug :: any).getupvalues) == "function" and type(Network.SetConnection) == "function" then
+            for _, uv in ipairs((debug :: any).getupvalues(Network.SetConnection)) do
+                if type(uv) == "table" and type(uv.KB) == "table" and type(uv.KB.Callback) == "function" then
+                    kbConnEntry = uv.KB
+                    break
+                end
+            end
+        end
+    end)
+
+    if kbConnEntry then
+        local origKBCallback = kbConnEntry.Callback
+        ToolkitState.override(kbConnEntry, "Callback", function(buf, ...)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+                return origKBCallback(buf, ...)
+            end
+
+            local character, spec, profile = noliParry.getSurvivorSpec()
+            if character and spec and profile and not spec.IsJaneDoe and profile.AntiKnockback ~= false then
+                local now = os.clock()
+                local activeNoli = nil
+                for _, k in ipairs(KillersFolder:GetChildren()) do
+                    if noliParry.isNoliModel(k) then
+                        local vr = k:GetAttribute("VoidRushState")
+                        local lastDash = state.LastDashingAt[k] or 0
+                        if vr == "Dashing" or (now - lastDash) <= 1.5 then
+                            activeNoli = k
+                            break
+                        end
+                    end
+                end
+
+                local inSlashWindow = now <= (state.SuppressKBUntil or 0)
+                if activeNoli or inSlashWindow then
+                    local keepScale = math.clamp((tonumber(profile.KnockbackKeep) or 25) / 100, 0, 1)
+                    if keepScale <= 0.01 then
+                        return
+                    end
+                    if keepScale < 0.99
+                        and type(utilModule) == "table"
+                        and type(utilModule.DeserializeVector) == "function"
+                        and type(utilModule.SerializeVector) == "function" then
+                        local okD, vec = pcall(utilModule.DeserializeVector, utilModule, buf)
+                        if okD and typeof(vec) == "Vector3" then
+                            local okS, scaledBuf = pcall(utilModule.SerializeVector, utilModule, vec * keepScale)
+                            if okS and scaledBuf ~= nil then
+                                return origKBCallback(scaledBuf, ...)
+                            end
+                        end
+                    end
+                end
+            end
+
+            return origKBCallback(buf, ...)
+        end)
+    end
+
+    ToolkitState.connect(RunService.RenderStepped, function(dt)
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+            return
+        end
+
+        local now = os.clock()
+        -- Always track Noli Void Rush state even when auto-parry is OFF so Shedletsky knockback reduction works manually.
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if noliParry.isNoliModel(killer) and killer:GetAttribute("VoidRushState") == "Dashing" then
+                state.LastDashingAt[killer] = now
+            end
+        end
+
+        scanNoliVoidRushFast()
+
+        local hasFace = state.FaceKiller ~= nil
+        local hasKB = state.SuppressKBKiller ~= nil and now <= (state.SuppressKBUntil or 0)
+        if not hasFace and not hasKB then
+            if state.SuppressKBKiller ~= nil then
+                state.SuppressKBKiller = nil
+                state.ParryStartPos = nil
+            end
+            return
+        end
+
+        local character, spec, profile = noliParry.getSurvivorSpec()
+        if not character or not spec or not profile then
+            state.FaceKiller = nil
+            state.SuppressKBKiller = nil
+            state.SuppressKBUntil = 0
+            state.ParryStartPos = nil
+            noliParry.restoreAutoRotate()
+            return
+        end
+
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        local myRoot = character:FindFirstChild("HumanoidRootPart")
+        if not myHum or myHum.Health <= 0 or not myRoot then
+            state.FaceKiller = nil
+            state.SuppressKBKiller = nil
+            state.SuppressKBUntil = 0
+            state.ParryStartPos = nil
+            noliParry.restoreAutoRotate()
+            return
+        end
+
+        if hasKB then
+            local kbKiller = state.SuppressKBKiller
+            if not spec.IsJaneDoe and profile.AntiKnockback ~= false and kbKiller and kbKiller.Parent == KillersFolder then
+                local kPos = noliParry.sampleKillerKinematics(kbKiller, now)
+                noliParry.suppressKnockback(myRoot, kPos, profile.KnockbackKeep)
+            else
+                state.SuppressKBKiller = nil
+                state.SuppressKBUntil = 0
+                state.ParryStartPos = nil
+            end
+        end
+
+        if hasFace then
+            local killer = state.FaceKiller
+            if profile.AutoFace ~= true or not killer or killer.Parent ~= KillersFolder or now > state.FaceUntil then
+                state.FaceKiller = nil
+                noliParry.restoreAutoRotate()
+                return
+            end
+
+            local kPos, kVel, kRoot = noliParry.sampleKillerKinematics(killer, now)
+            if not kRoot then
+                state.FaceKiller = nil
+                noliParry.restoreAutoRotate()
+                return
+            end
+            faceKillerHorizontally(myRoot, kRoot, dt, profile.TurnSpeed, true, kVel, kPos)
+        end
+    end)
+
+    ToolkitState.connect(RunService.Heartbeat, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration then
+            return
+        end
+        local now = os.clock()
+        local kbKiller = state.SuppressKBKiller
+        if not kbKiller or now > (state.SuppressKBUntil or 0) then
+            return
+        end
+        local character, spec, profile = noliParry.getSurvivorSpec()
+        if not character or not spec or not profile or spec.IsJaneDoe or profile.AntiKnockback == false or kbKiller.Parent ~= KillersFolder then
+            return
+        end
+        local myRoot = character:FindFirstChild("HumanoidRootPart")
+        if myRoot and myRoot:IsA("BasePart") then
+            local kPos = noliParry.sampleKillerKinematics(kbKiller, now)
+            noliParry.suppressKnockback(myRoot, kPos, profile.KnockbackKeep)
+        end
+    end)
+end)()
 
 -- Slasher Gashing Wound Parry (Two Time backstab punish):
 -- When playing Slasher and a Two Time behind/flanking your back begins a Stab
@@ -3603,7 +5141,7 @@ local function isSlasherGashingWoundReady(character)
         end
     end
     local myActor = getActorForCharacter(character)
-    if type(myActor) == "table" and type(myActor.Cooldowns) == "table" and myActor.Cooldowns.GashingWound ~= nil then
+    if noliParry.isActorCooldownActive(myActor, "GashingWound") then
         return false
     end
     return isAbilityOffCooldown(getAbilityButton("GashingWound"))
@@ -4544,7 +6082,7 @@ end)
         return LocalPlayer:FindFirstChildOfClass("PlayerGui")
     end
 
-    local function cleanupStaleGashingWoundHuds()
+    local function cleanupStaleHudByName(guiName)
         local okHui, hui = pcall(function()
             if type(gethui) == "function" then
                 return gethui()
@@ -4558,7 +6096,7 @@ end)
         for _, container in ipairs({ hui, if okCore then coreGui else nil, playerGui }) do
             if container then
                 for _, child in ipairs(container:GetChildren()) do
-                    if child.Name == "__ForsakenToolkitGWHud" then
+                    if child.Name == guiName then
                         pcall(function()
                             child:Destroy()
                         end)
@@ -4568,55 +6106,56 @@ end)
         end
     end
 
-    gwHud.Destroy = function()
-        if gwHud.Gui then
-            pcall(function()
-                gwHud.Gui:Destroy()
-            end)
-        end
-        gwHud.Gui = nil
-        gwHud.Button = nil
-        gwHud.Dot = nil
-        gwHud.Stroke = nil
-        gwHud.Label = nil
-        gwHud.KeyBadge = nil
-        cleanupStaleGashingWoundHuds()
-    end
+    local function createToggleHud(cfg)
+        local hud = {}
 
-    gwHud.Update = function()
-        local button = gwHud.Button
-        if not button or not button.Parent then
-            return
+        function hud.Destroy()
+            if hud.Gui then
+                pcall(function()
+                    hud.Gui:Destroy()
+                end)
+            end
+            hud.Gui = nil
+            hud.Button = nil
+            hud.Dot = nil
+            hud.Stroke = nil
+            hud.Label = nil
+            hud.KeyBadge = nil
+            cleanupStaleHudByName(cfg.GuiName)
         end
-        local showHud = isSlasherCharacter(LocalPlayer.Character) and not Library.Unloaded
-        button.Visible = showHud
 
-        local enabled = Settings.GashingWoundParry == true
-        local accentColor = if enabled then Color3.fromRGB(66, 214, 128) else Color3.fromRGB(224, 82, 82)
-        if gwHud.Dot then
-            gwHud.Dot.BackgroundColor3 = accentColor
-        end
-        if gwHud.Stroke then
-            gwHud.Stroke.Color = accentColor
-        end
-        if gwHud.Label then
-            gwHud.Label.Text = if enabled then "GW Parry: ON" else "GW Parry: OFF"
-            gwHud.Label.TextColor3 = if enabled then Color3.fromRGB(238, 250, 242) else Color3.fromRGB(245, 224, 224)
-        end
-        if gwHud.KeyBadge then
-            local bind = Settings.GashingWoundKeybind
-            if type(bind) == "string" and bind ~= "" and bind ~= "None" then
-                gwHud.KeyBadge.Text = "[" .. bind .. "]"
-                gwHud.KeyBadge.Visible = true
-            else
-                gwHud.KeyBadge.Text = ""
-                gwHud.KeyBadge.Visible = false
+        function hud.Update()
+            local button = hud.Button
+            if not button or not button.Parent then
+                return
+            end
+            button.Visible = cfg.IsVisible() and not Library.Unloaded
+
+            local enabled = cfg.IsEnabled()
+            local accentColor = if enabled then Color3.fromRGB(66, 214, 128) else Color3.fromRGB(224, 82, 82)
+            if hud.Dot then
+                hud.Dot.BackgroundColor3 = accentColor
+            end
+            if hud.Stroke then
+                hud.Stroke.Color = accentColor
+            end
+            if hud.Label then
+                hud.Label.Text = if enabled then (cfg.Prefix .. ": ON") else (cfg.Prefix .. ": OFF")
+                hud.Label.TextColor3 = if enabled then Color3.fromRGB(238, 250, 242) else Color3.fromRGB(245, 224, 224)
+            end
+            if hud.KeyBadge then
+                local bind = cfg.GetKeybind()
+                if type(bind) == "string" and bind ~= "" and bind ~= "None" then
+                    hud.KeyBadge.Text = "[" .. bind .. "]"
+                    hud.KeyBadge.Visible = true
+                else
+                    hud.KeyBadge.Text = ""
+                    hud.KeyBadge.Visible = false
+                end
             end
         end
-    end
 
-    local function createGashingWoundHud()
-        gwHud.Destroy()
+        hud.Destroy()
         runElevated(function()
             local parent = getHudParentContainer()
             if not parent then
@@ -4624,7 +6163,7 @@ end)
             end
 
             local screenGui = Instance.new("ScreenGui")
-            screenGui.Name = "__ForsakenToolkitGWHud"
+            screenGui.Name = cfg.GuiName
             screenGui.ResetOnSpawn = false
             screenGui.IgnoreGuiInset = true
             screenGui.DisplayOrder = 100
@@ -4633,11 +6172,11 @@ end)
             local button = Instance.new("TextButton")
             button.Name = "ToggleButton"
             button.Size = UDim2.fromOffset(188, 36)
-            local savedPos = gwHud.sanitizePos(Settings.GashingWoundHudPos)
+            local savedPos = gwHud.sanitizePos(cfg.GetPos())
             if savedPos then
                 button.Position = UDim2.new(savedPos.XScale, savedPos.XOffset, savedPos.YScale, savedPos.YOffset)
             else
-                button.Position = UDim2.new(0.5, -94, 0, 68)
+                button.Position = cfg.DefaultPos
             end
             button.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
             button.BackgroundTransparency = 0.08
@@ -4679,7 +6218,7 @@ end)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.TextColor3 = Color3.fromRGB(238, 250, 242)
-            label.Text = "GW Parry: ON"
+            label.Text = cfg.Prefix .. ": ON"
             label.Parent = button
 
             local keyBadge = Instance.new("TextLabel")
@@ -4697,12 +6236,12 @@ end)
 
             screenGui.Parent = parent
 
-            gwHud.Gui = screenGui
-            gwHud.Button = button
-            gwHud.Dot = dot
-            gwHud.Stroke = stroke
-            gwHud.Label = label
-            gwHud.KeyBadge = keyBadge
+            hud.Gui = screenGui
+            hud.Button = button
+            hud.Dot = dot
+            hud.Stroke = stroke
+            hud.Label = label
+            hud.KeyBadge = keyBadge
 
             local pressing = false
             local dragMoved = false
@@ -4754,37 +6293,160 @@ end)
                 pressing = false
                 if dragMoved then
                     dragMoved = false
-                    Settings.GashingWoundHudPos = {
+                    cfg.SetPos({
                         XScale = button.Position.X.Scale,
                         XOffset = button.Position.X.Offset,
                         YScale = button.Position.Y.Scale,
                         YOffset = button.Position.Y.Offset,
-                    }
+                    })
                     saveSettingsToDisk(false)
                 else
-                    local nextState = not (Settings.GashingWoundParry == true)
-                    if Toggles and Toggles.GashingWoundParryToggle then
-                        Toggles.GashingWoundParryToggle:SetValue(nextState)
-                    else
-                        Settings.GashingWoundParry = nextState
-                        gwHud.Update()
-                        saveSettingsToDisk(false)
-                    end
+                    cfg.OnToggle()
                 end
             end)
         end)
-        gwHud.Update()
+        hud.Update()
+        return hud
     end
 
-    createGashingWoundHud()
+    local gwBox = createToggleHud({
+        GuiName = "__ForsakenToolkitGWHud",
+        Prefix = "GW Parry",
+        DefaultPos = UDim2.new(0.5, -94, 0, 68),
+        IsVisible = function()
+            return isSlasherCharacter(LocalPlayer.Character)
+        end,
+        IsEnabled = function()
+            return Settings.GashingWoundParry == true
+        end,
+        GetKeybind = function()
+            return Settings.GashingWoundKeybind
+        end,
+        GetPos = function()
+            return Settings.GashingWoundHudPos
+        end,
+        SetPos = function(pos)
+            Settings.GashingWoundHudPos = pos
+        end,
+        OnToggle = function()
+            local nextState = not (Settings.GashingWoundParry == true)
+            if Toggles and Toggles.GashingWoundParryToggle then
+                Toggles.GashingWoundParryToggle:SetValue(nextState)
+            else
+                Settings.GashingWoundParry = nextState
+                gwHud.Update()
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwHud.Gui = gwBox.Gui
+    gwHud.Button = gwBox.Button
+    gwHud.Dot = gwBox.Dot
+    gwHud.Stroke = gwBox.Stroke
+    gwHud.Label = gwBox.Label
+    gwHud.KeyBadge = gwBox.KeyBadge
+    gwHud.Update = gwBox.Update
+    gwHud.Destroy = gwBox.Destroy
+
+    local function hasActiveKiller(predicate)
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if predicate(killer) then
+                return true
+            end
+        end
+        return false
+    end
+
+    local entHud = createToggleHud({
+        GuiName = "__ForsakenToolkit1xHud",
+        Prefix = "1x Parry",
+        DefaultPos = UDim2.new(0.5, -200, 0, 68),
+        IsVisible = function()
+            return getSurvivorEntanglementCounterSpec() ~= nil and hasActiveKiller(is1x1x1x1Model)
+        end,
+        IsEnabled = function()
+            return Settings.SurvivorParryEnabled == true
+        end,
+        GetKeybind = function()
+            return Settings.SurvivorParryKeybind
+        end,
+        GetPos = function()
+            return Settings.SurvivorParryHudPos
+        end,
+        SetPos = function(pos)
+            Settings.SurvivorParryHudPos = pos
+        end,
+        OnToggle = function()
+            local nextState = not (Settings.SurvivorParryEnabled == true)
+            if Toggles and Toggles.SurvivorParryMaster then
+                Toggles.SurvivorParryMaster:SetValue(nextState)
+            else
+                Settings.SurvivorParryEnabled = nextState
+                noliParry.updateHuds()
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    local noliHud = createToggleHud({
+        GuiName = "__ForsakenToolkitNoliHud",
+        Prefix = "Noli Parry",
+        DefaultPos = UDim2.new(0.5, 12, 0, 68),
+        IsVisible = function()
+            return noliParry.getSurvivorSpec() ~= nil and hasActiveKiller(noliParry.isNoliModel)
+        end,
+        IsEnabled = function()
+            return Settings.NoliParryEnabled == true
+        end,
+        GetKeybind = function()
+            return Settings.NoliParryKeybind
+        end,
+        GetPos = function()
+            return Settings.NoliParryHudPos
+        end,
+        SetPos = function(pos)
+            Settings.NoliParryHudPos = pos
+        end,
+        OnToggle = function()
+            local nextState = not (Settings.NoliParryEnabled == true)
+            if Toggles and Toggles.NoliParryMaster then
+                Toggles.NoliParryMaster:SetValue(nextState)
+            else
+                Settings.NoliParryEnabled = nextState
+                noliParry.updateHuds()
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    function noliParry.updateHuds()
+        entHud.Update()
+        noliHud.Update()
+    end
+
+    function noliParry.destroyHuds()
+        entHud.Destroy()
+        noliHud.Destroy()
+    end
 end)()
 
 ToolkitState.connect(KillersFolder.ChildAdded, function()
     gwHud.Update()
+    noliParry.updateHuds()
 end)
 
 ToolkitState.connect(KillersFolder.ChildRemoved, function()
     gwHud.Update()
+    noliParry.updateHuds()
+end)
+
+ToolkitState.connect(SurvivorsFolder.ChildAdded, function()
+    noliParry.updateHuds()
+end)
+
+ToolkitState.connect(SurvivorsFolder.ChildRemoved, function()
+    noliParry.updateHuds()
 end)
 
 ToolkitState.connect(LocalPlayer.CharacterAdded, function()
@@ -4793,178 +6455,14 @@ ToolkitState.connect(LocalPlayer.CharacterAdded, function()
     resetEntanglementParryState()
     restoreLegacyAppearance()
     gwHud.Update()
+    noliParry.updateHuds()
 end)
 
 task.spawn(function()
     while ToolkitState.alive() and genv.__ForsakenToolkitGeneration == executionGeneration and not Library.Unloaded do
         updateLegacyAppearance()
         gwHud.Update()
-
-        local antiText
-        if not Settings.AntiBlock then
-            antiText = "Disabled. Your M1 abilities are sent normally."
-        elseif isKiller() then
-            getM1Name(true)
-            antiText = string.format(
-                "Active as %s. Blocks M1s toward a blocking Guest within %d studs. Cancelled: %d.",
-                LocalPlayer.Character.Name,
-                Settings.AntiBlockRange,
-                blockedAttacks
-            )
-        else
-            antiText = "Waiting for a killer round."
-        end
-        setStatusLabel(AntiBlockStatusLabel, "AntiBlock", antiText)
-
-        local gwText
-        if not Settings.GashingWoundParry then
-            gwText = "Master switch disabled. No Gashing Wound parries active."
-        else
-            local enabledTargets = {}
-            for _, name in ipairs(GASHING_WOUND_TARGET_OPTIONS) do
-                local p = getGWProfile(name)
-                if p.Enabled then
-                    table.insert(enabledTargets, name)
-                end
-            end
-            local targetsStr = if #enabledTargets > 0 then table.concat(enabledTargets, ", ") else "none enabled"
-            if isSlasherCharacter(LocalPlayer.Character) then
-                local readyNote = if isSlasherGashingWoundReady(LocalPlayer.Character) then "ready" else "on cooldown"
-                gwText = string.format(
-                    "Active as %s (%s | targets: %s). Counters: %d.",
-                    LocalPlayer.Character.Name,
-                    readyNote,
-                    targetsStr,
-                    gashingWoundState.ParriesFired
-                )
-            else
-                gwText = string.format(
-                    "Waiting for a Slasher killer round (targets: %s). Counters: %d.",
-                    targetsStr,
-                    gashingWoundState.ParriesFired
-                )
-            end
-        end
-        setStatusLabel(GashingWoundStatusLabel, "GashingWoundParry", gwText)
-
-        local killerParryText
-        if not Settings.KillerAutoParry then
-            killerParryText = "Disabled. Survivor stuns will hit normally."
-        elseif isKiller() then
-            local parryAbility = getKillerParryAbility()
-            if parryAbility then
-                local immuneNote = if isKillerStunImmune(LocalPlayer.Character) then ", stun immune" else ""
-                local resNote = if hasKillerResonance() then ", Resonance" else ""
-                killerParryText = string.format(
-                    "Active as %s -> %s (range %d%s%s). Parried: %d.",
-                    LocalPlayer.Character.Name,
-                    parryAbility,
-                    Settings.KillerAutoParryRange,
-                    immuneNote,
-                    resNote,
-                    killerParryState.ParriesFired
-                )
-            else
-                killerParryText = string.format(
-                    "Active as %s, which has no RagingPace / 404Error stun-parry ability.",
-                    LocalPlayer.Character.Name
-                )
-            end
-        else
-            killerParryText = string.format(
-                "Waiting for Slasher or JohnDoe killer round (anim + sound detection). Parried: %d.",
-                killerParryState.ParriesFired
-            )
-        end
-        setStatusLabel(KillerParryStatusLabel, "KillerParry", killerParryText)
-
-        local survivorParryText
-        if not Settings.SurvivorParryEnabled then
-            survivorParryText = "Master switch disabled. No survivor auto-counters active."
-        else
-            local myChar, spec, prof = getSurvivorEntanglementCounterSpec()
-            if myChar and spec and prof then
-                if prof.Enabled ~= true then
-                    survivorParryText = string.format(
-                        "Playing %s, but counter is disabled in its profile. Counters: %d.",
-                        spec.ProfileKey,
-                        entanglementParryState.CountersFired
-                    )
-                else
-                    local active1x = nil
-                    for _, k in ipairs(KillersFolder:GetChildren()) do
-                        if is1x1x1x1Model(k) then
-                            active1x = k
-                            break
-                        end
-                    end
-                    local extraNote = ""
-                    if spec.IsJaneDoe then
-                        if prof.RequireResonance then
-                            extraNote ..= ", Resonance req"
-                        end
-                        if active1x and doesKillerHaveResonance(active1x) then
-                            extraNote ..= ", 1x has Resonance"
-                        end
-                    elseif spec.IsChance then
-                        local curCharges = getChanceGunCharges(myChar)
-                        local minCharges = math.clamp(tonumber(prof.MinCharges) or 1, 1, 3)
-                        extraNote = string.format(", charges %d/%d", curCharges, minCharges)
-                    end
-                    local rangeNote = if spec.IgnoreDistance
-                        then "any range (90s gun)"
-                        else string.format("max %d studs", prof.MaxDistance)
-                    if active1x then
-                        survivorParryText = string.format(
-                            "Active as %s vs %s (%s, turn %d%s). Counters: %d.",
-                            spec.Label,
-                            active1x.Name,
-                            rangeNote,
-                            prof.TurnSpeed,
-                            extraNote,
-                            entanglementParryState.CountersFired
-                        )
-                    else
-                        survivorParryText = string.format(
-                            "Ready as %s (waiting for 1x1x1x1, %s, turn %d%s). Counters: %d.",
-                            spec.Label,
-                            rangeNote,
-                            prof.TurnSpeed,
-                            extraNote,
-                            entanglementParryState.CountersFired
-                        )
-                    end
-                end
-            else
-                local enabledNames = {}
-                for _, name in ipairs(SURVIVOR_PARRY_OPTIONS) do
-                    local p = Settings.SurvivorParryProfiles[name]
-                    if p and p.Enabled then
-                        table.insert(enabledNames, name)
-                    end
-                end
-                local listStr = if #enabledNames > 0 then table.concat(enabledNames, ", ") else "none enabled"
-                survivorParryText = string.format(
-                    "Waiting for a supported survivor round (%s). Counters: %d.",
-                    listStr,
-                    entanglementParryState.CountersFired
-                )
-            end
-        end
-        setStatusLabel(SurvivorParryStatusLabel, "SurvivorParry", survivorParryText)
-
-        local legacyText
-        if not Settings.LegacyTwoTime then
-            legacyText = "Disabled. Your normal equipped skin is visible."
-        elseif LocalPlayer.Character
-            and LocalPlayer.Character.Name == "TwoTime"
-            and LocalPlayer.Character.Parent == SurvivorsFolder then
-            local life = LocalPlayer.Character:GetAttribute("IsSecondLife") == true and 2 or 1
-            legacyText = "Active locally as plain Legacy Two Time (Life " .. life .. ", no milestone accessories). Original animations retained."
-        else
-            legacyText = "Waiting for you to become Two Time."
-        end
-        setStatusLabel(LegacyStatusLabel, "LegacyTwoTime", legacyText)
+        noliParry.updateHuds()
 
         genv.__ForsakenToolkitStats = {
             BlockedAttacks = blockedAttacks,
@@ -4974,9 +6472,12 @@ task.spawn(function()
             LastGashingWoundSource = gashingWoundState.LastSourceLabel,
             EntanglementCountersFired = entanglementParryState.CountersFired,
             LastEntanglementTrigger = entanglementParryState.LastTriggerReason,
+            NoliVoidRushCountersFired = noliParry.State.CountersFired,
+            LastNoliVoidRushTrigger = noliParry.State.LastTriggerReason,
+            LastNoliVoidRushSkip = noliParry.State.LastSkipReason,
         }
 
-        task.wait(0.4)
+        task.wait(0.5)
     end
 end)
 
@@ -4984,16 +6485,20 @@ Library:OnUnload(function()
     resetKillerParryState()
     resetGashingWoundState()
     resetEntanglementParryState()
+    noliParry.resetState()
     restoreLegacyAppearance()
     gwHud.Destroy()
+    noliParry.destroyHuds()
 end)
 
 ToolkitState.onCleanup(function()
     resetKillerParryState()
     resetGashingWoundState()
     resetEntanglementParryState()
+    noliParry.resetState()
     restoreLegacyAppearance()
     gwHud.Destroy()
+    noliParry.destroyHuds()
     runElevated(function()
         if not Library.Unloaded then
             Library:Unload()
