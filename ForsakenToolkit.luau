@@ -27,21 +27,26 @@ local DEFAULT_GASHING_WOUND_PROFILES = {
     ["Two Time"] = {
         Enabled = true,
         StandingRange = 12,
-        CrouchRange = 28,
+        CrouchRange = 31,
+        WalkMoveSpeed = 13,
+        RunMoveSpeed = 15,
+        MinMoveDistance = 20,
+        MaxMoveDistance = 4,
         TurnSpeed = 80,
     },
     Guest = {
         Enabled = true,
         MinChargeRange = 18,
-        ChargeRange = 24,
+        ChargeRange = 45,
         ParryPunch = true,
-        PunchRange = 10,
+        PunchRange = 11,
         PunchAntiKnockback = true,
         PunchKnockbackKeep = 85,
         TurnSpeed = 80,
     },
     Veeronica = {
         Enabled = true,
+        MinBumpRange = 6,
         BumpRange = 10,
         AntiBump = true,
         KnockbackKeep = 0,
@@ -58,15 +63,20 @@ local function cloneDefaultGashingWoundProfile(name)
     }
     if name == "Two Time" then
         out.StandingRange = if def then def.StandingRange else 12
-        out.CrouchRange = if def then def.CrouchRange else 28
+        out.CrouchRange = if def then def.CrouchRange else 31
+        out.WalkMoveSpeed = if def and def.WalkMoveSpeed ~= nil then def.WalkMoveSpeed else 13
+        out.RunMoveSpeed = if def and def.RunMoveSpeed ~= nil then def.RunMoveSpeed else 15
+        out.MinMoveDistance = if def and def.MinMoveDistance ~= nil then def.MinMoveDistance else 20
+        out.MaxMoveDistance = if def and def.MaxMoveDistance ~= nil then def.MaxMoveDistance else 4
     elseif name == "Guest" then
         out.MinChargeRange = if def then def.MinChargeRange else 18
-        out.ChargeRange = if def then def.ChargeRange else 24
+        out.ChargeRange = if def then def.ChargeRange else 45
         out.ParryPunch = if def and def.ParryPunch ~= nil then def.ParryPunch == true else true
-        out.PunchRange = if def and def.PunchRange ~= nil then def.PunchRange else 10
+        out.PunchRange = if def and def.PunchRange ~= nil then def.PunchRange else 11
         out.PunchAntiKnockback = if def and def.PunchAntiKnockback ~= nil then def.PunchAntiKnockback ~= false else true
         out.PunchKnockbackKeep = if def and def.PunchKnockbackKeep ~= nil then def.PunchKnockbackKeep else 85
     elseif name == "Veeronica" then
+        out.MinBumpRange = if def and def.MinBumpRange ~= nil then def.MinBumpRange else 6
         out.BumpRange = if def then def.BumpRange else 10
         out.AntiBump = if def then def.AntiBump ~= false else true
         out.KnockbackKeep = if def then def.KnockbackKeep else 0
@@ -96,6 +106,18 @@ local function sanitizeGashingWoundProfiles(rawProfiles, legacyFlat)
                 if tonumber(src.CrouchRange) ~= nil then
                     prof.CrouchRange = math.clamp(math.round(tonumber(src.CrouchRange) :: number), 10, 35)
                 end
+                if tonumber(src.WalkMoveSpeed) ~= nil then
+                    prof.WalkMoveSpeed = math.clamp(math.round(tonumber(src.WalkMoveSpeed) :: number), 0, 20)
+                end
+                if tonumber(src.RunMoveSpeed) ~= nil then
+                    prof.RunMoveSpeed = math.clamp(math.round(tonumber(src.RunMoveSpeed) :: number), 0, 35)
+                end
+                if tonumber(src.MinMoveDistance) ~= nil then
+                    prof.MinMoveDistance = math.clamp(math.round(tonumber(src.MinMoveDistance) :: number), 0, 30)
+                end
+                if tonumber(src.MaxMoveDistance) ~= nil then
+                    prof.MaxMoveDistance = math.clamp(math.round(tonumber(src.MaxMoveDistance) :: number), 0, 20)
+                end
             elseif name == "Guest" then
                 if tonumber(src.MinChargeRange) ~= nil then
                     prof.MinChargeRange = math.clamp(math.round(tonumber(src.MinChargeRange) :: number), 0, 30)
@@ -116,6 +138,9 @@ local function sanitizeGashingWoundProfiles(rawProfiles, legacyFlat)
                     prof.PunchKnockbackKeep = math.clamp(math.round(tonumber(src.PunchKnockbackKeep) :: number), 0, 100)
                 end
             elseif name == "Veeronica" then
+                if tonumber(src.MinBumpRange) ~= nil then
+                    prof.MinBumpRange = math.clamp(math.round(tonumber(src.MinBumpRange) :: number), 0, 20)
+                end
                 if tonumber(src.BumpRange) ~= nil then
                     prof.BumpRange = math.clamp(math.round(tonumber(src.BumpRange) :: number), 6, 35)
                 end
@@ -903,6 +928,281 @@ local function safeRequire(moduleScript)
     return ok, result
 end
 
+-- Shared turn-lock helper compatible with Forsaken's Util:GiveStackableAttribute and co-running scripts (e.g. Nergsaken).
+-- Uses reference-counted stackable keys instead of raw boolean SetAttribute / save-restore so concurrent scripts
+-- never corrupt DisableShiftLockMovement, AutoRotate, MouseBehavior, or CameraType.
+ToolkitState.turnLock = (function()
+    local activeLocks = {}
+    local utilMod, utilLoaded = nil, false
+    local slMod, slLoaded = nil, false
+    local repairToken = 0
+
+    local CUTSCENE_ANIM_IDS = {
+        ["101736016625776"] = true, -- Slasher GashingWound grab (killer)
+        ["109845134167647"] = true, -- Slasher GashingWound grab (victim)
+        ["129546372182752"] = true, -- Slasher Execution (killer)
+        ["71908227364423"] = true,  -- Slasher Execution (victim)
+        ["73797519945529"] = true,  -- Slasher Intro
+        ["83786820541907"] = true,  -- Slasher Victory
+    }
+
+    local function getUtil()
+        if not utilLoaded then
+            utilLoaded = true
+            local mods = ReplicatedStorage:FindFirstChild("Modules")
+            local utils = mods and mods:FindFirstChild("Utilities")
+            local u = utils and utils:FindFirstChild("Util")
+            if u and u:IsA("ModuleScript") then
+                local ok, mod = safeRequire(u)
+                if ok and type(mod) == "table" then
+                    utilMod = mod
+                end
+            end
+        end
+        return utilMod
+    end
+
+    local function getSmoothShiftLock()
+        if not slLoaded then
+            slLoaded = true
+            local sys = ReplicatedStorage:FindFirstChild("Systems")
+            local pl = sys and sys:FindFirstChild("Player")
+            local gm = pl and pl:FindFirstChild("Game")
+            local sl = gm and gm:FindFirstChild("SmoothShiftLock")
+            if sl and sl:IsA("ModuleScript") then
+                local ok, mod = safeRequire(sl)
+                if ok and type(mod) == "table" then
+                    slMod = mod
+                end
+            end
+        end
+        return slMod
+    end
+
+    local function hasUtilStackEntry(character, attrName)
+        local u = getUtil()
+        if not u or not character or type(debug) ~= "table" or type(debug.getupvalues) ~= "function" then
+            return false
+        end
+        local ok, ups = pcall(debug.getupvalues, u.GiveStackableAttribute)
+        if not ok or type(ups) ~= "table" then
+            return false
+        end
+        for _, v in pairs(ups) do
+            if type(v) == "table" and v ~= u then
+                local perChar = v[character]
+                local perAttr = type(perChar) == "table" and perChar[attrName] or nil
+                if type(perAttr) == "table" and next(perAttr) ~= nil then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function isInCutsceneOrGrab(character)
+        local hum = character and character:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if not animator then
+            return false
+        end
+        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+            if track.IsPlaying and track.Animation then
+                local rawId = tostring(track.Animation.AnimationId or "")
+                local numId = string.match(rawId, "(%d+)")
+                if numId and CUTSCENE_ANIM_IDS[numId] then
+                    return true
+                end
+                local name = string.lower(tostring(track.Animation.Name or track.Name or ""))
+                if string.find(name, "execution", 1, true)
+                    or string.find(name, "intro", 1, true)
+                    or string.find(name, "victory", 1, true)
+                    or (string.find(name, "gashingwound", 1, true) and not string.find(name, "start", 1, true)) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function repairIfStuck(character)
+        if next(activeLocks) ~= nil then
+            return
+        end
+        local ch = character or LocalPlayer.Character
+        if not ch or not ch.Parent then
+            return
+        end
+        local parentName = ch.Parent.Name
+        if parentName ~= "Killers" and parentName ~= "Survivors" then
+            return
+        end
+        local hum = ch:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then
+            return
+        end
+        if isInCutsceneOrGrab(ch) or ch:GetAttribute("Ragdolling") == true then
+            return
+        end
+
+        local sl = getSmoothShiftLock()
+        local dslm = ch:GetAttribute("DisableShiftLockMovement")
+        if dslm ~= nil and ch:GetAttribute("Frozen") == nil and ch:GetAttribute("Stunned") ~= true then
+            if typeof(dslm) == "boolean" or not hasUtilStackEntry(ch, "DisableShiftLockMovement") then
+                pcall(function()
+                    ch:SetAttribute("DisableShiftLockMovement", nil)
+                end)
+            end
+        end
+
+        local slEnabled = type(sl) == "table" and sl.Enabled == true
+        local expectedAutoRotate = not slEnabled
+        if hum.AutoRotate ~= expectedAutoRotate then
+            pcall(function()
+                hum.AutoRotate = expectedAutoRotate
+            end)
+        end
+
+        if LocalPlayer:GetAttribute("MatchState") == "Playing" and LocalPlayer:GetAttribute("IntroSequenceComplete") ~= false then
+            local cam = workspace.CurrentCamera
+            if cam and ch:GetAttribute("DisableShiftLock") ~= true then
+                if cam.CameraType == Enum.CameraType.Scriptable then
+                    pcall(function()
+                        cam.CameraType = Enum.CameraType.Custom
+                    end)
+                end
+                if cam.CameraSubject ~= hum then
+                    pcall(function()
+                        cam.CameraSubject = hum
+                    end)
+                end
+            end
+            pcall(function()
+                local uis = game:GetService("UserInputService")
+                if not slEnabled and uis.MouseBehavior == Enum.MouseBehavior.LockCenter then
+                    uis.MouseBehavior = Enum.MouseBehavior.Default
+                elseif slEnabled and type(sl._updateMouseState) == "function" then
+                    sl:_updateMouseState()
+                end
+            end)
+        end
+    end
+
+    local api = {}
+
+    function api.apply(lockKey, character, myHum)
+        if not lockKey then
+            return
+        end
+        local now = os.clock()
+        local entry = activeLocks[lockKey]
+        if entry and entry.Char and entry.Char ~= character then
+            local u = getUtil()
+            if u and type(u.RemoveStackableAttribute) == "function" then
+                pcall(function()
+                    u:RemoveStackableAttribute(entry.Char, "DisableShiftLockMovement", lockKey)
+                end)
+            end
+            entry = nil
+        end
+
+        if myHum and myHum.Parent then
+            pcall(function()
+                myHum.AutoRotate = false
+            end)
+        end
+
+        local needRefresh = (entry == nil) or (now - (entry.LastAttrRefresh or 0)) >= 0.35
+        if character and character.Parent and needRefresh then
+            local u = getUtil()
+            if u and type(u.GiveStackableAttribute) == "function" then
+                if character:GetAttribute("DisableShiftLockMovement") == true and not hasUtilStackEntry(character, "DisableShiftLockMovement") then
+                    pcall(function()
+                        character:SetAttribute("DisableShiftLockMovement", nil)
+                    end)
+                end
+                pcall(function()
+                    u:GiveStackableAttribute(character, "DisableShiftLockMovement", lockKey, 1.0)
+                end)
+            elseif character:GetAttribute("DisableShiftLockMovement") == nil then
+                pcall(function()
+                    character:SetAttribute("DisableShiftLockMovement", true)
+                end)
+            end
+        end
+
+        activeLocks[lockKey] = {
+            Char = character,
+            Hum = myHum,
+            LastAttrRefresh = if needRefresh then now else (entry and entry.LastAttrRefresh or now),
+        }
+    end
+
+    function api.release(lockKey)
+        local entry = activeLocks[lockKey]
+        activeLocks[lockKey] = nil
+        if entry and entry.Char and entry.Char.Parent then
+            local u = getUtil()
+            if u and type(u.RemoveStackableAttribute) == "function" then
+                pcall(function()
+                    u:RemoveStackableAttribute(entry.Char, "DisableShiftLockMovement", lockKey)
+                end)
+            elseif entry.Char:GetAttribute("DisableShiftLockMovement") == true then
+                pcall(function()
+                    entry.Char:SetAttribute("DisableShiftLockMovement", nil)
+                end)
+            end
+        end
+
+        if next(activeLocks) == nil then
+            local ch = (entry and entry.Char and entry.Char.Parent) and entry.Char or LocalPlayer.Character
+            local hum = (entry and entry.Hum and entry.Hum.Parent) and entry.Hum or (ch and ch:FindFirstChildOfClass("Humanoid"))
+            local sl = getSmoothShiftLock()
+            if hum and hum.Parent then
+                local slEnabled = type(sl) == "table" and sl.Enabled == true
+                pcall(function()
+                    hum.AutoRotate = not slEnabled
+                end)
+            end
+            repairToken += 1
+            local tok = repairToken
+            local myGen = executionGeneration
+            for _, delaySec in ipairs({ 0.25, 0.75 }) do
+                task.delay(delaySec, function()
+                    if genv.__ForsakenToolkitGeneration ~= myGen or repairToken ~= tok then
+                        return
+                    end
+                    repairIfStuck(ch)
+                end)
+            end
+        end
+    end
+
+    function api.releaseAll()
+        local keys = {}
+        for k in pairs(activeLocks) do
+            table.insert(keys, k)
+        end
+        for _, k in ipairs(keys) do
+            api.release(k)
+        end
+    end
+
+    api.repairIfStuck = repairIfStuck
+
+    ToolkitState.onCleanup(function()
+        api.releaseAll()
+    end)
+
+    task.defer(function()
+        if genv.__ForsakenToolkitGeneration == executionGeneration then
+            repairIfStuck(LocalPlayer.Character)
+        end
+    end)
+
+    return api
+end)()
+
 local currentGUIKeybind = Settings.GUIKeybind
 local initialToggleKey = Enum.KeyCode.RightControl
 pcall(function()
@@ -1062,6 +1362,30 @@ local function syncGWEditorControls()
             end
             setElementVisible(gwUi.CrouchRangeSlider, isTwoTime)
         end
+        if gwUi.TwoTimeWalkSpeedSlider then
+            if isTwoTime then
+                gwUi.TwoTimeWalkSpeedSlider:SetValue(math.clamp((tonumber(prof.WalkMoveSpeed) or 9), 0, 20))
+            end
+            setElementVisible(gwUi.TwoTimeWalkSpeedSlider, isTwoTime)
+        end
+        if gwUi.TwoTimeRunSpeedSlider then
+            if isTwoTime then
+                gwUi.TwoTimeRunSpeedSlider:SetValue(math.clamp((tonumber(prof.RunMoveSpeed) or 28), 0, 35))
+            end
+            setElementVisible(gwUi.TwoTimeRunSpeedSlider, isTwoTime)
+        end
+        if gwUi.TwoTimeMinMoveDistSlider then
+            if isTwoTime then
+                gwUi.TwoTimeMinMoveDistSlider:SetValue(math.clamp((tonumber(prof.MinMoveDistance) or 6), 0, 30))
+            end
+            setElementVisible(gwUi.TwoTimeMinMoveDistSlider, isTwoTime)
+        end
+        if gwUi.TwoTimeMaxMoveDistSlider then
+            if isTwoTime then
+                gwUi.TwoTimeMaxMoveDistSlider:SetValue(math.clamp((tonumber(prof.MaxMoveDistance) or 8), 0, 20))
+            end
+            setElementVisible(gwUi.TwoTimeMaxMoveDistSlider, isTwoTime)
+        end
         if gwUi.GuestMinChargeRangeSlider then
             if isGuest then
                 gwUi.GuestMinChargeRangeSlider:SetValue(math.clamp(tonumber(prof.MinChargeRange) or 18, 0, 30))
@@ -1098,9 +1422,15 @@ local function syncGWEditorControls()
             end
             setElementVisible(gwUi.GuestPunchKBKeepSlider, isGuest)
         end
+        if gwUi.VeeMinBumpRangeSlider then
+            if isVeeronica then
+                gwUi.VeeMinBumpRangeSlider:SetValue(math.clamp(tonumber(prof.MinBumpRange) or 5, 0, 20))
+            end
+            setElementVisible(gwUi.VeeMinBumpRangeSlider, isVeeronica)
+        end
         if gwUi.VeeBumpRangeSlider then
             if isVeeronica then
-                gwUi.VeeBumpRangeSlider:SetValue(math.clamp(tonumber(prof.BumpRange) or 8, 6, 35))
+                gwUi.VeeBumpRangeSlider:SetValue(math.clamp(tonumber(prof.BumpRange) or 10, 6, 35))
             end
             setElementVisible(gwUi.VeeBumpRangeSlider, isVeeronica)
         end
@@ -1201,6 +1531,90 @@ do
             local prof, name = getEditingGWProfile()
             if name == "Two Time" then
                 prof.CrouchRange = math.clamp(math.round(value), 10, 35)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.TwoTimeWalkSpeedSlider = GashingWoundGroup:AddSlider("GashingWoundTwoTimeWalkSpeedSlider", {
+        Text = "Walk Speed",
+        Tooltip = "Forward movement speed toward Two Time when Slasher activates Gashing Wound while walking (0 disables).",
+        Default = math.clamp(tonumber(initialGWProf.WalkMoveSpeed) or 9, 0, 20),
+        Min = 0,
+        Max = 20,
+        Rounding = 0,
+        Suffix = " sp",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.WalkMoveSpeed = math.clamp(math.round(value), 0, 20)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.TwoTimeRunSpeedSlider = GashingWoundGroup:AddSlider("GashingWoundTwoTimeRunSpeedSlider", {
+        Text = "Run Speed",
+        Tooltip = "Forward movement speed toward Two Time when Slasher activates Gashing Wound while sprinting (0 disables).",
+        Default = math.clamp(tonumber(initialGWProf.RunMoveSpeed) or 28, 0, 35),
+        Min = 0,
+        Max = 35,
+        Rounding = 0,
+        Suffix = " sp",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.RunMoveSpeed = math.clamp(math.round(value), 0, 35)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.TwoTimeMinMoveDistSlider = GashingWoundGroup:AddSlider("GashingWoundTwoTimeMinMoveDistSlider", {
+        Text = "Min Move Distance",
+        Tooltip = "Do not move Slasher when Two Time starts within this distance (stationary Gashing Wound reaches ~6.2 studs; raise higher if Two Time lunges in from afar).",
+        Default = math.clamp(tonumber(initialGWProf.MinMoveDistance) or 6, 0, 30),
+        Min = 0,
+        Max = 30,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.MinMoveDistance = math.clamp(math.round(value), 0, 30)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
+    gwUi.TwoTimeMaxMoveDistSlider = GashingWoundGroup:AddSlider("GashingWoundTwoTimeMaxMoveDistSlider", {
+        Text = "Max Move Distance",
+        Tooltip = "Maximum distance Slasher will move toward Two Time during Gashing Wound startup (0 disables movement).",
+        Default = math.clamp(tonumber(initialGWProf.MaxMoveDistance) or 8, 0, 20),
+        Min = 0,
+        Max = 20,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Two Time",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Two Time" then
+                prof.MaxMoveDistance = math.clamp(math.round(value), 0, 20)
                 saveSettingsToDisk(false)
             end
         end,
@@ -1324,10 +1738,31 @@ do
         end,
     })
 
+    gwUi.VeeMinBumpRangeSlider = GashingWoundGroup:AddSlider("GashingWoundVeeMinBumpRangeSlider", {
+        Text = "Min Bump / Phase Distance",
+        Tooltip = "Skip Gashing Wound if Veeronica is closer than this distance (prevents whiffing when chasing her from behind as she starts Skate).",
+        Default = math.clamp(tonumber(initialGWProf.MinBumpRange) or 5, 0, 20),
+        Min = 0,
+        Max = 20,
+        Rounding = 0,
+        Suffix = " studs",
+        Visible = initialGWName == "Veeronica",
+        Callback = function(value)
+            if isSyncingGWEditor then
+                return
+            end
+            local prof, name = getEditingGWProfile()
+            if name == "Veeronica" then
+                prof.MinBumpRange = math.clamp(math.round(value), 0, 20)
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+
     gwUi.VeeBumpRangeSlider = GashingWoundGroup:AddSlider("GashingWoundVeeBumpRangeSlider", {
         Text = "Bump / Phase Range",
         Tooltip = "Maximum distance to Gashing Wound a skating Veeronica coming in to bump or phase you.",
-        Default = math.clamp(tonumber(initialGWProf.BumpRange) or 8, 6, 35),
+        Default = math.clamp(tonumber(initialGWProf.BumpRange) or 10, 6, 35),
         Min = 6,
         Max = 35,
         Rounding = 0,
@@ -2294,15 +2729,18 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             .. "• Auto Parry Range: 18 studs\n\n"
             .. "Gashing Wound Parry — Guest:\n"
             .. "• Min Charge Distance: 18 studs\n"
-            .. "• Max Charge Distance: 24 studs\n"
-            .. "• Parry Guest Punch: ON (10 studs)\n"
+            .. "• Max Charge Distance: 45 studs\n"
+            .. "• Parry Guest Punch: ON (11 studs)\n"
             .. "• Subtle Knockback Reduction: ON (85% Kept)\n"
             .. "• Turn Speed: 80\n\n"
             .. "Gashing Wound Parry — Two Time:\n"
             .. "• Standing Stab Range: 12 studs\n"
-            .. "• Crouch Stab Range: 28 studs\n"
+            .. "• Crouch Stab Range: 31 studs\n"
+            .. "• Walk Speed: 13 sp, Run Speed: 15 sp\n"
+            .. "• Min Move Distance: 20 studs, Max Move Distance: 4 studs\n"
             .. "• Turn Speed: 80\n\n"
             .. "Gashing Wound Parry — Veeronica:\n"
+            .. "• Min Bump / Phase Distance: 6 studs\n"
             .. "• Bump / Phase Range: 10 studs\n"
             .. "• Subtle Knockback Reduction: ON (0% Kept)\n"
             .. "• Teleport to Veeronica: OFF\n"
@@ -2348,15 +2786,20 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
         Func = function()
             Settings.KillerAutoParryRange = 18
             Settings.GashingWoundProfiles["Two Time"].StandingRange = 12
-            Settings.GashingWoundProfiles["Two Time"].CrouchRange = 28
+            Settings.GashingWoundProfiles["Two Time"].CrouchRange = 31
+            Settings.GashingWoundProfiles["Two Time"].WalkMoveSpeed = 13
+            Settings.GashingWoundProfiles["Two Time"].RunMoveSpeed = 15
+            Settings.GashingWoundProfiles["Two Time"].MinMoveDistance = 20
+            Settings.GashingWoundProfiles["Two Time"].MaxMoveDistance = 4
             Settings.GashingWoundProfiles["Two Time"].TurnSpeed = 80
             Settings.GashingWoundProfiles.Guest.MinChargeRange = 18
-            Settings.GashingWoundProfiles.Guest.ChargeRange = 24
+            Settings.GashingWoundProfiles.Guest.ChargeRange = 45
             Settings.GashingWoundProfiles.Guest.ParryPunch = true
-            Settings.GashingWoundProfiles.Guest.PunchRange = 10
+            Settings.GashingWoundProfiles.Guest.PunchRange = 11
             Settings.GashingWoundProfiles.Guest.PunchAntiKnockback = true
             Settings.GashingWoundProfiles.Guest.PunchKnockbackKeep = 85
             Settings.GashingWoundProfiles.Guest.TurnSpeed = 80
+            Settings.GashingWoundProfiles.Veeronica.MinBumpRange = 6
             Settings.GashingWoundProfiles.Veeronica.BumpRange = 10
             Settings.GashingWoundProfiles.Veeronica.AntiBump = true
             Settings.GashingWoundProfiles.Veeronica.KnockbackKeep = 0
@@ -3396,7 +3839,8 @@ local function checkKillerParrySound(sound)
 
     -- Priority: Slasher Gashing Wound parry & Guest punch tracking (independent of KillerAutoParry/Ignore)
     if type(tryGashingWoundFromSound) == "function" then
-        if tryGashingWoundFromSound(sound, sourceSurvivor, soundId) then
+        local gwFired, gwDeferred = tryGashingWoundFromSound(sound, sourceSurvivor, soundId)
+        if gwFired or gwDeferred then
             return
         end
     end
@@ -3606,10 +4050,12 @@ ToolkitState.connect(RunService.Heartbeat, function()
                                         if matchesAnim then
                                             if entryFamily == "TwoTime"
                                                 and Settings.GashingWoundParry
-                                                and type(tryGashingWoundOnTwoTime) == "function"
-                                                and tryGashingWoundOnTwoTime(survivor, track, "backstab anim") then
-                                                fired = true
-                                                break
+                                                and type(tryGashingWoundOnTwoTime) == "function" then
+                                                local gwFired, gwDeferred = tryGashingWoundOnTwoTime(survivor, track, "backstab anim")
+                                                if gwFired or gwDeferred then
+                                                    fired = true
+                                                    break
+                                                end
                                             end
                                             if tryFireKillerParry(character, abilityName, track, survivor.Name .. " (anim)") then
                                                 fired = true
@@ -3640,10 +4086,12 @@ ToolkitState.connect(RunService.Heartbeat, function()
                                 if matchesSound and sFamily and isConditionSatisfiedForFamily(sFamily, survivor) then
                                     if sFamily == "TwoTime"
                                         and Settings.GashingWoundParry
-                                        and type(tryGashingWoundOnTwoTime) == "function"
-                                        and tryGashingWoundOnTwoTime(survivor, desc, "backstab sound") then
-                                        fired = true
-                                        break
+                                        and type(tryGashingWoundOnTwoTime) == "function" then
+                                        local gwFired, gwDeferred = tryGashingWoundOnTwoTime(survivor, desc, "backstab sound")
+                                        if gwFired or gwDeferred then
+                                            fired = true
+                                            break
+                                        end
                                     end
                                     if tryFireKillerParry(character, abilityName, desc, survivor.Name .. " (sound)") then
                                         fired = true
@@ -3809,77 +4257,16 @@ local entanglementParryState = {
 }
 
 local function restoreAutoRotate()
-    local hum = entanglementParryState.SavedAutoRotateHumanoid
-    local prevVal = entanglementParryState.SavedAutoRotateValue
     entanglementParryState.SavedAutoRotateHumanoid = nil
     entanglementParryState.SavedAutoRotateValue = nil
-    if hum and hum.Parent and type(prevVal) == "boolean" then
-        pcall(function()
-            hum.AutoRotate = prevVal
-        end)
-    end
-
-    local char = entanglementParryState.SavedShiftLockCharacter
-    local prevLock = entanglementParryState.SavedDisableShiftLockValue
     entanglementParryState.SavedShiftLockCharacter = nil
     entanglementParryState.SavedDisableShiftLockValue = nil
-    if char and char.Parent then
-        pcall(function()
-            char:SetAttribute("DisableShiftLockMovement", prevLock)
-        end)
-    end
-
-    local prevRotType = entanglementParryState.SavedRotationType
     entanglementParryState.SavedRotationType = nil
-    if prevRotType ~= nil then
-        pcall(function()
-            UserSettings():GetService("UserGameSettings").RotationType = prevRotType
-        end)
-    end
+    ToolkitState.turnLock.release("FT_1x")
 end
 
 function entanglementParryState.applyTurnLock(character, myHum)
-    if myHum then
-        if entanglementParryState.SavedAutoRotateHumanoid ~= myHum then
-            local prevHum = entanglementParryState.SavedAutoRotateHumanoid
-            local prevVal = entanglementParryState.SavedAutoRotateValue
-            if prevHum and prevHum.Parent and type(prevVal) == "boolean" then
-                pcall(function()
-                    prevHum.AutoRotate = prevVal
-                end)
-            end
-            entanglementParryState.SavedAutoRotateHumanoid = myHum
-            entanglementParryState.SavedAutoRotateValue = myHum.AutoRotate
-        end
-        myHum.AutoRotate = false
-    end
-
-    if character then
-        if entanglementParryState.SavedShiftLockCharacter ~= character then
-            local prevChar = entanglementParryState.SavedShiftLockCharacter
-            local prevLock = entanglementParryState.SavedDisableShiftLockValue
-            if prevChar and prevChar.Parent then
-                pcall(function()
-                    prevChar:SetAttribute("DisableShiftLockMovement", prevLock)
-                end)
-            end
-            entanglementParryState.SavedShiftLockCharacter = character
-            entanglementParryState.SavedDisableShiftLockValue = character:GetAttribute("DisableShiftLockMovement")
-        end
-        if character:GetAttribute("DisableShiftLockMovement") ~= true then
-            character:SetAttribute("DisableShiftLockMovement", true)
-        end
-    end
-
-    pcall(function()
-        local ugs = UserSettings():GetService("UserGameSettings")
-        if entanglementParryState.SavedRotationType == nil then
-            entanglementParryState.SavedRotationType = ugs.RotationType
-        end
-        if ugs.RotationType ~= Enum.RotationType.MovementRelative then
-            ugs.RotationType = Enum.RotationType.MovementRelative
-        end
-    end)
+    ToolkitState.turnLock.apply("FT_1x", character, myHum)
 end
 
 local function resetEntanglementParryState()
@@ -4894,77 +5281,16 @@ end)
     end
 
     function noliParry.restoreAutoRotate()
-        local hum = state.SavedAutoRotateHumanoid
-        local prevVal = state.SavedAutoRotateValue
         state.SavedAutoRotateHumanoid = nil
         state.SavedAutoRotateValue = true
-        if hum and hum.Parent and type(prevVal) == "boolean" then
-            pcall(function()
-                hum.AutoRotate = prevVal
-            end)
-        end
-
-        local char = state.SavedShiftLockCharacter
-        local prevLock = state.SavedDisableShiftLockValue
         state.SavedShiftLockCharacter = nil
         state.SavedDisableShiftLockValue = nil
-        if char and char.Parent then
-            pcall(function()
-                char:SetAttribute("DisableShiftLockMovement", prevLock)
-            end)
-        end
-
-        local prevRotType = state.SavedRotationType
         state.SavedRotationType = nil
-        if prevRotType ~= nil then
-            pcall(function()
-                UserSettings():GetService("UserGameSettings").RotationType = prevRotType
-            end)
-        end
+        ToolkitState.turnLock.release("FT_Noli")
     end
 
     function noliParry.applyTurnLock(character, myHum)
-        if myHum then
-            if state.SavedAutoRotateHumanoid ~= myHum then
-                local prevHum = state.SavedAutoRotateHumanoid
-                local prevVal = state.SavedAutoRotateValue
-                if prevHum and prevHum.Parent and type(prevVal) == "boolean" then
-                    pcall(function()
-                        prevHum.AutoRotate = prevVal
-                    end)
-                end
-                state.SavedAutoRotateHumanoid = myHum
-                state.SavedAutoRotateValue = myHum.AutoRotate
-            end
-            myHum.AutoRotate = false
-        end
-
-        if character then
-            if state.SavedShiftLockCharacter ~= character then
-                local prevChar = state.SavedShiftLockCharacter
-                local prevLock = state.SavedDisableShiftLockValue
-                if prevChar and prevChar.Parent then
-                    pcall(function()
-                        prevChar:SetAttribute("DisableShiftLockMovement", prevLock)
-                    end)
-                end
-                state.SavedShiftLockCharacter = character
-                state.SavedDisableShiftLockValue = character:GetAttribute("DisableShiftLockMovement")
-            end
-            if character:GetAttribute("DisableShiftLockMovement") ~= true then
-                character:SetAttribute("DisableShiftLockMovement", true)
-            end
-        end
-
-        pcall(function()
-            local ugs = UserSettings():GetService("UserGameSettings")
-            if state.SavedRotationType == nil then
-                state.SavedRotationType = ugs.RotationType
-            end
-            if ugs.RotationType ~= Enum.RotationType.MovementRelative then
-                ugs.RotationType = Enum.RotationType.MovementRelative
-            end
-        end)
+        ToolkitState.turnLock.apply("FT_Noli", character, myHum)
     end
 
     function noliParry.resetState()
@@ -6270,77 +6596,16 @@ end)()
     }
 
     local function restoreReverseChargeTurnLock()
-        local hum = rc.SavedAutoRotateHumanoid
-        local prevVal = rc.SavedAutoRotateValue
         rc.SavedAutoRotateHumanoid = nil
         rc.SavedAutoRotateValue = nil
-        if hum and hum.Parent and type(prevVal) == "boolean" then
-            pcall(function()
-                hum.AutoRotate = prevVal
-            end)
-        end
-
-        local char = rc.SavedShiftLockCharacter
-        local prevLock = rc.SavedDisableShiftLockValue
         rc.SavedShiftLockCharacter = nil
         rc.SavedDisableShiftLockValue = nil
-        if char and char.Parent then
-            pcall(function()
-                char:SetAttribute("DisableShiftLockMovement", prevLock)
-            end)
-        end
-
-        local prevRotType = rc.SavedRotationType
         rc.SavedRotationType = nil
-        if prevRotType ~= nil then
-            pcall(function()
-                UserSettings():GetService("UserGameSettings").RotationType = prevRotType
-            end)
-        end
+        ToolkitState.turnLock.release("FT_RevCharge")
     end
 
     local function applyReverseChargeTurnLock(character, myHum)
-        if myHum then
-            if rc.SavedAutoRotateHumanoid ~= myHum then
-                local prevHum = rc.SavedAutoRotateHumanoid
-                local prevVal = rc.SavedAutoRotateValue
-                if prevHum and prevHum.Parent and type(prevVal) == "boolean" then
-                    pcall(function()
-                        prevHum.AutoRotate = prevVal
-                    end)
-                end
-                rc.SavedAutoRotateHumanoid = myHum
-                rc.SavedAutoRotateValue = myHum.AutoRotate
-            end
-            myHum.AutoRotate = false
-        end
-
-        if character then
-            if rc.SavedShiftLockCharacter ~= character then
-                local prevChar = rc.SavedShiftLockCharacter
-                local prevLock = rc.SavedDisableShiftLockValue
-                if prevChar and prevChar.Parent then
-                    pcall(function()
-                        prevChar:SetAttribute("DisableShiftLockMovement", prevLock)
-                    end)
-                end
-                rc.SavedShiftLockCharacter = character
-                rc.SavedDisableShiftLockValue = character:GetAttribute("DisableShiftLockMovement")
-            end
-            if character:GetAttribute("DisableShiftLockMovement") ~= true then
-                character:SetAttribute("DisableShiftLockMovement", true)
-            end
-        end
-
-        pcall(function()
-            local ugs = UserSettings():GetService("UserGameSettings")
-            if rc.SavedRotationType == nil then
-                rc.SavedRotationType = ugs.RotationType
-            end
-            if ugs.RotationType ~= Enum.RotationType.MovementRelative then
-                ugs.RotationType = Enum.RotationType.MovementRelative
-            end
-        end)
+        ToolkitState.turnLock.apply("FT_RevCharge", character, myHum)
     end
 
     local function stopReverseCharge()
@@ -6647,6 +6912,16 @@ local GUEST_CHARGE_ANIM_IDS = {
 local GUEST_CHARGE_SOUND_IDS = {
     ["126814334954192"] = true, -- Guest1337 base ChargingStart
 }
+local GUEST_CHARGE_HIT_SOUND_IDS = {
+    ["99002580763000"] = true,  -- Guest1337 base ChargingHit / ChargingHitWeak
+    ["6242625019"] = true,      -- ChargeCooldownActivated
+    ["122608370066930"] = true, -- Guest skin ChargingHit
+    ["123215129529409"] = true, -- Guest skin ChargingHit
+    ["127659872748579"] = true, -- Guest skin ChargingHit
+    ["128320899215819"] = true, -- Guest skin ChargingHit
+    ["139568471938605"] = true, -- Guest skin ChargingHit
+    ["91729596070965"] = true,  -- Guest skin ChargingHit
+}
 
 local gashingWoundState = {
     LastParryTime = 0,
@@ -6657,7 +6932,13 @@ local gashingWoundState = {
     FaceTarget = nil,
     FaceUntil = 0,
     FaceTurnSpeed = 100,
+    TwoTimeMoveSpeed = nil,
+    TwoTimeAllowMove = false,
+    TwoTimeLocked = false,
+    SprintingModuleLoaded = false,
+    SprintingModule = nil,
     ParryStartPos = nil,
+    ParryStartTime = 0,
     SavedAutoRotateHumanoid = nil,
     SavedAutoRotateValue = nil,
     SavedShiftLockCharacter = nil,
@@ -6665,6 +6946,12 @@ local gashingWoundState = {
     SavedRotationType = nil,
     LastVeeSk8At = {},
     LastGuestPunchAt = {},
+    LastRejectedCrouchAt = {},
+    PendingTwoTimeCrouch = {},
+    GuestChargeState = {},
+    GlobalGuestChargeCooldownUntil = 0,
+    LastSlasherChar = nil,
+    LastSlasherTimesHit = nil,
     GuestPunchKBUntil = 0,
     GuestPunchKBTarget = nil,
     TargetKinematics = {},
@@ -6672,87 +6959,36 @@ local gashingWoundState = {
 }
 
 local function restoreGashingWoundAutoRotate()
-    local hum = gashingWoundState.SavedAutoRotateHumanoid
-    local prevVal = gashingWoundState.SavedAutoRotateValue
     gashingWoundState.SavedAutoRotateHumanoid = nil
     gashingWoundState.SavedAutoRotateValue = nil
-    if hum and hum.Parent and type(prevVal) == "boolean" then
-        pcall(function()
-            hum.AutoRotate = prevVal
-        end)
-    end
-
-    local char = gashingWoundState.SavedShiftLockCharacter
-    local prevLock = gashingWoundState.SavedDisableShiftLockValue
     gashingWoundState.SavedShiftLockCharacter = nil
     gashingWoundState.SavedDisableShiftLockValue = nil
-    if char and char.Parent then
-        pcall(function()
-            char:SetAttribute("DisableShiftLockMovement", prevLock)
-        end)
-    end
-
-    local prevRotType = gashingWoundState.SavedRotationType
     gashingWoundState.SavedRotationType = nil
-    if prevRotType ~= nil then
-        pcall(function()
-            UserSettings():GetService("UserGameSettings").RotationType = prevRotType
-        end)
-    end
+    ToolkitState.turnLock.release("FT_GW")
 end
 
 function gashingWoundState.applyTurnLock(character, myHum)
-    if myHum then
-        if gashingWoundState.SavedAutoRotateHumanoid ~= myHum then
-            local prevHum = gashingWoundState.SavedAutoRotateHumanoid
-            local prevVal = gashingWoundState.SavedAutoRotateValue
-            if prevHum and prevHum.Parent and type(prevVal) == "boolean" then
-                pcall(function()
-                    prevHum.AutoRotate = prevVal
-                end)
-            end
-            gashingWoundState.SavedAutoRotateHumanoid = myHum
-            gashingWoundState.SavedAutoRotateValue = myHum.AutoRotate
-        end
-        myHum.AutoRotate = false
-    end
-
-    if character then
-        if gashingWoundState.SavedShiftLockCharacter ~= character then
-            local prevChar = gashingWoundState.SavedShiftLockCharacter
-            local prevLock = gashingWoundState.SavedDisableShiftLockValue
-            if prevChar and prevChar.Parent then
-                pcall(function()
-                    prevChar:SetAttribute("DisableShiftLockMovement", prevLock)
-                end)
-            end
-            gashingWoundState.SavedShiftLockCharacter = character
-            gashingWoundState.SavedDisableShiftLockValue = character:GetAttribute("DisableShiftLockMovement")
-        end
-        if character:GetAttribute("DisableShiftLockMovement") ~= true then
-            character:SetAttribute("DisableShiftLockMovement", true)
-        end
-    end
-
-    pcall(function()
-        local ugs = UserSettings():GetService("UserGameSettings")
-        if gashingWoundState.SavedRotationType == nil then
-            gashingWoundState.SavedRotationType = ugs.RotationType
-        end
-        if ugs.RotationType ~= Enum.RotationType.MovementRelative then
-            ugs.RotationType = Enum.RotationType.MovementRelative
-        end
-    end)
+    ToolkitState.turnLock.apply("FT_GW", character, myHum)
 end
 
 local function resetGashingWoundState()
     table.clear(gashingWoundState.TriggeredSignals)
     table.clear(gashingWoundState.LastVeeSk8At)
     table.clear(gashingWoundState.LastGuestPunchAt)
+    table.clear(gashingWoundState.LastRejectedCrouchAt)
+    table.clear(gashingWoundState.PendingTwoTimeCrouch)
+    table.clear(gashingWoundState.GuestChargeState)
     table.clear(gashingWoundState.TargetKinematics)
+    gashingWoundState.GlobalGuestChargeCooldownUntil = 0
+    gashingWoundState.LastSlasherChar = nil
+    gashingWoundState.LastSlasherTimesHit = nil
     gashingWoundState.FaceTarget = nil
     gashingWoundState.FaceUntil = 0
+    gashingWoundState.TwoTimeMoveSpeed = nil
+    gashingWoundState.TwoTimeAllowMove = false
+    gashingWoundState.TwoTimeLocked = false
     gashingWoundState.ParryStartPos = nil
+    gashingWoundState.ParryStartTime = 0
     gashingWoundState.GuestPunchKBUntil = 0
     gashingWoundState.GuestPunchKBTarget = nil
     restoreGashingWoundAutoRotate()
@@ -6896,23 +7132,25 @@ local function isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof
                 local tDir = tLook.Unit
                 local toKiller = -toTwoTimeDir
                 local aimDot = tDir:Dot(toKiller)
-                if aimDot < 0.35 then
+                local minAimDot = if dist > 10 then 0.65 else 0.35
+                if aimDot < minAimDot then
                     return false
                 end
                 local flatToKiller = Vector3.new(myPos.X - tPos.X, 0, myPos.Z - tPos.Z)
                 local fwd = flatToKiller:Dot(tDir)
                 local lat = (flatToKiller - tDir * math.max(0, fwd)).Magnitude
-                if lat > 7.5 then
+                local maxLat = if dist > 10 then 4.5 else 6.0
+                if lat > maxLat then
                     return false
                 end
             end
         else
             local backDot = myLookDir:Dot(toTwoTimeDir)
-            if backDot > 0.45 then
+            if backDot > 0.72 then
                 return false
             end
-            if dist > 5.5 and tLook.Magnitude > 0.05 then
-                if tLook.Unit:Dot(-toTwoTimeDir) < 0.2 then
+            if dist > 8.5 and tLook.Magnitude > 0.05 then
+                if tLook.Unit:Dot(-toTwoTimeDir) < -0.15 then
                     return false
                 end
             end
@@ -6922,26 +7160,351 @@ local function isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof
     return hasLineOfSight(tPos, myPos)
 end
 
+function gashingWoundState.updateGuestChargeState(guestModel, isChargingNow, myRoot, startedHintTime)
+    if not guestModel or guestModel.Parent ~= SurvivorsFolder or guestModel.Name ~= "Guest1337" then
+        return nil
+    end
+    local now = os.clock()
+    local rec = gashingWoundState.GuestChargeState[guestModel]
+    if isChargingNow then
+        if not rec or (now - (rec.LastSeenAt or 0)) > 0.25 then
+            local hint = math.clamp(tonumber(startedHintTime) or 0, 0, 0.35)
+            local initDist = nil
+            if myRoot and myRoot:IsA("BasePart") then
+                local gRootInit = guestModel:FindFirstChild("HumanoidRootPart")
+                if gRootInit and gRootInit:IsA("BasePart") then
+                    initDist = (gRootInit.Position - myRoot.Position).Magnitude
+                end
+            end
+            rec = {
+                StartedAt = now - hint,
+                LastSeenAt = now,
+                LastBlockedAt = 0,
+                WasBlocked = false,
+                StartedDist = initDist,
+                DirHistory = {},
+            }
+            gashingWoundState.GuestChargeState[guestModel] = rec
+        else
+            rec.LastSeenAt = now
+            if type(rec.DirHistory) ~= "table" then
+                rec.DirHistory = {}
+            end
+            if rec.StartedDist == nil and myRoot and myRoot:IsA("BasePart") then
+                local gRootInit = guestModel:FindFirstChild("HumanoidRootPart")
+                if gRootInit and gRootInit:IsA("BasePart") then
+                    rec.StartedDist = (gRootInit.Position - myRoot.Position).Magnitude
+                end
+            end
+        end
+
+        local gRoot = guestModel:FindFirstChild("HumanoidRootPart")
+        local qh = guestModel:HasTag("Replicating") and guestModel:FindFirstChild("QueryHitbox")
+        local lookPart = if qh and qh:IsA("BasePart") then qh else gRoot
+        if lookPart and lookPart:IsA("BasePart") then
+            local lv = lookPart.CFrame.LookVector
+            local flatLv = Vector3.new(lv.X, 0, lv.Z)
+            if flatLv.Magnitude > 0.05 then
+                local hist = rec.DirHistory
+                local last = hist[#hist]
+                if not last or (now - last.t) >= 0.02 then
+                    table.insert(hist, { t = now, dir = flatLv.Unit })
+                    while #hist > 2 and (now - hist[1].t) > 0.18 do
+                        table.remove(hist, 1)
+                    end
+                end
+            end
+        end
+
+        if myRoot and myRoot:IsA("BasePart") then
+            local trackedPos = gashingWoundState.sampleTargetKinematics(guestModel)
+            local gPos = if typeof(trackedPos) == "Vector3" then trackedPos elseif gRoot and gRoot:IsA("BasePart") then gRoot.Position else nil
+            if gPos and not hasLineOfSight(gPos, myRoot.Position) then
+                rec.LastBlockedAt = now
+                rec.WasBlocked = true
+            end
+        end
+        return rec
+    else
+        if rec and (now - (rec.LastSeenAt or 0)) > 0.18 then
+            gashingWoundState.GuestChargeState[guestModel] = nil
+        end
+        return gashingWoundState.GuestChargeState[guestModel]
+    end
+end
+
+function gashingWoundState.markGlobalGuestChargeCooldown(guestModel)
+    local dur = 20
+    if guestModel then
+        local actor = getActorForCharacter(guestModel)
+        local cfg = type(actor) == "table" and actor.Config or nil
+        if type(cfg) == "table" and tonumber(cfg.KillerChargeResistanceDuration) ~= nil then
+            dur = math.clamp(tonumber(cfg.KillerChargeResistanceDuration) :: number, 5, 60)
+        end
+    end
+    local untilT = os.clock() + dur
+    if untilT > (gashingWoundState.GlobalGuestChargeCooldownUntil or 0) then
+        gashingWoundState.GlobalGuestChargeCooldownUntil = untilT
+    end
+end
+
+function gashingWoundState.isGuestGlobalChargeCooldownActive(character)
+    if os.clock() < (gashingWoundState.GlobalGuestChargeCooldownUntil or 0) then
+        return true
+    end
+    if character and character.Parent then
+        local ok, attrs = pcall(function()
+            return character:GetAttributes()
+        end)
+        if ok and type(attrs) == "table" then
+            for k, v in pairs(attrs) do
+                local low = string.lower(tostring(k))
+                if (string.find(low, "chargeresist", 1, true) or string.find(low, "chargecooldown", 1, true))
+                    and v ~= nil and v ~= false and v ~= 0 then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+function gashingWoundState.checkSoundForGlobalGuestChargeHit(sound, sourceSurvivor, soundId)
+    if not sound or not sound:IsA("Sound") then
+        return
+    end
+    local character = LocalPlayer.Character
+    if not isSlasherCharacter(character) or isPlayingGashingWoundGrab(character) then
+        return
+    end
+    local myRoot = character:FindFirstChild("HumanoidRootPart")
+    if not myRoot or not myRoot:IsA("BasePart") then
+        return
+    end
+
+    local sid = soundId or normalizeAssetId(sound.SoundId)
+    local isHitSound = (sid and GUEST_CHARGE_HIT_SOUND_IDS[sid] == true)
+        or sound.Name == "ChargingHit"
+        or sound.Name == "ChargingHitWeak"
+        or sound.Name == "ChargeCooldownActivated"
+    if not isHitSound and sourceSurvivor and sourceSurvivor.Name == "Guest1337" then
+        local actor = getActorForCharacter(sourceSurvivor)
+        local sounds = actor and actor.Config and actor.Config.Sounds
+        if type(sounds) == "table" and sid then
+            for _, key in ipairs({ "ChargingHit", "ChargingHitWeak", "ChargeCooldownActivated" }) do
+                if type(sounds[key]) == "string" and normalizeAssetId(sounds[key]) == sid then
+                    isHitSound = true
+                    break
+                end
+            end
+        end
+    end
+    if not isHitSound then
+        return
+    end
+
+    -- Confirm the hit happened on/next to Slasher (sound inside Slasher, or Guest/part within 16 studs)
+    if sound:IsDescendantOf(character) then
+        gashingWoundState.markGlobalGuestChargeCooldown(sourceSurvivor)
+        return
+    end
+    local sPos = nil
+    if sourceSurvivor and sourceSurvivor.Name == "Guest1337" then
+        local gRoot = sourceSurvivor:FindFirstChild("HumanoidRootPart")
+        if gRoot and gRoot:IsA("BasePart") then
+            sPos = gRoot.Position
+        end
+    elseif sound.Parent and sound.Parent:IsA("BasePart") then
+        sPos = sound.Parent.Position
+    end
+    if not sPos or (sPos - myRoot.Position).Magnitude <= 16 then
+        gashingWoundState.markGlobalGuestChargeCooldown(sourceSurvivor)
+    end
+end
+
 local function isGuestChargeInRange(guestModel, myRoot, prof)
     if not guestModel or guestModel.Parent ~= SurvivorsFolder or guestModel.Name ~= "Guest1337" then
-        return false
+        return false, nil
+    end
+    if gashingWoundState.isGuestGlobalChargeCooldownActive(LocalPlayer.Character) then
+        return false, nil
     end
     local gRoot = guestModel:FindFirstChild("HumanoidRootPart")
     local gHum = guestModel:FindFirstChildOfClass("Humanoid")
     if not gRoot or not gRoot:IsA("BasePart") or not gHum or gHum.Health <= 0 then
-        return false
+        return false, nil
     end
+
+    local now = os.clock()
+    local rec = gashingWoundState.updateGuestChargeState(guestModel, true, myRoot, nil)
+    -- Persist corner-charge flag for the whole Charge (up to 1.5s) so a Guest who turns a corner
+    -- far away (25..40 studs) and takes >0.45s to close into timing range still counts as a corner charge.
+    local isCornerPopOut = rec ~= nil and rec.WasBlocked == true and (rec.LastBlockedAt or 0) > 0 and (now - rec.LastBlockedAt) <= 1.5
+
     local minRange = math.clamp(tonumber(prof.MinChargeRange) or 18, 0, 30)
     local maxRange = math.clamp(tonumber(prof.ChargeRange) or 24, 6, 45)
     local myPos = myRoot.Position
-    local gPos = gRoot.Position
+    local trackedPos, trackedVel = gashingWoundState.sampleTargetKinematics(guestModel)
+    local gPos = if typeof(trackedPos) == "Vector3" then trackedPos else gRoot.Position
     local dist = (gPos - myPos).Magnitude
-    -- Skip if Guest is too close (would push Slasher before Gashing Wound's 0.333s startup hits)
-    if dist < minRange or dist > maxRange or math.abs(gPos.Y - myPos.Y) > 9 then
-        return false
+
+    -- If Guest started charging >= MinChargeRange (far away) or behind a corner, don't drop them
+    -- if they dip under MinChargeRange while rounding the corner or straightening out into timing range.
+    local startedFarEnough = rec ~= nil and rec.StartedDist ~= nil and rec.StartedDist >= minRange
+    local outerMinRange = if isCornerPopOut then math.min(minRange, 3.5) else math.min(minRange, 11)
+    if dist < outerMinRange or dist > maxRange or math.abs(gPos.Y - myPos.Y) > 9 then
+        return false, nil
     end
-    -- Triggers from ANY direction (360°) around Slasher so Charge cannot hit the killer
-    return hasLineOfSight(gPos, myPos)
+
+    local flatToKiller = Vector3.new(myPos.X - gPos.X, 0, myPos.Z - gPos.Z)
+    local flatDist = flatToKiller.Magnitude
+
+    -- Respect Guest's exact Charge duration timer (1.5s @ 34 sp, 2 rad/s turn from Guest1337.Config):
+    -- skip if Charge will expire more than 5.5 studs in front of Slasher (outside Gashing Wound's ~6.26-stud hitbox)
+    local actor = getActorForCharacter(guestModel)
+    local cfg = type(actor) == "table" and actor.Config or nil
+    local chargeDuration = (type(cfg) == "table" and tonumber(cfg.ChargingDuration)) or 1.5
+    local chargeSpeed = (type(cfg) == "table" and tonumber(cfg.ChargingSpeed)) or 34
+    local chargeTurnSpeed = (type(cfg) == "table" and tonumber(cfg.ChargingTurnSpeed)) or 2
+    local chargeElapsed = if rec then math.max(0, now - (rec.StartedAt or now)) else 0
+    local remainingTime = math.max(0, chargeDuration - chargeElapsed)
+    if remainingTime <= 0.05 or (remainingTime < 0.16 and flatDist > 6.0) then
+        return false, nil
+    end
+    local predictedEndDist = flatDist - (remainingTime * chargeSpeed)
+    if predictedEndDist > 5.5 then
+        return false, nil
+    end
+
+    local triggerMode = if isCornerPopOut then "corner" else nil
+
+    if flatDist > 0.5 then
+        local toKillerDir = flatToKiller.Unit
+        local qh = guestModel:HasTag("Replicating") and guestModel:FindFirstChild("QueryHitbox")
+        local lookPart = if qh and qh:IsA("BasePart") then qh else gRoot
+        local gLook = Vector3.new(lookPart.CFrame.LookVector.X, 0, lookPart.CFrame.LookVector.Z)
+        local gDir = if gLook.Magnitude > 0.05 then gLook.Unit else toKillerDir
+        local aimDot = gDir:Dot(toKillerDir)
+        local fwd = flatToKiller:Dot(gDir)
+        local lat = (flatToKiller - gDir * math.max(0, fwd)).Magnitude
+
+        local flatVel = if typeof(trackedVel) == "Vector3"
+            then Vector3.new(trackedVel.X, 0, trackedVel.Z)
+            else Vector3.new(gRoot.AssemblyLinearVelocity.X, 0, gRoot.AssemblyLinearVelocity.Z)
+
+        -- Unified impact timing matched to Gashing Wound's 0.36s..0.50s server hitbox burst:
+        -- wait until Guest is <= (0.43s + ping) from entering the grab hitbox (~5.0..5.5 studs)
+        -- for BOTH straight and curved charges so far charges never trigger Gashing Wound early.
+        local ping = math.clamp(tonumber(LocalPlayer:GetNetworkPing()) or 0, 0, 0.25)
+        local maxHitTime = math.clamp(0.43 + ping, 0.40, 0.56)
+        local maxStraightHitTime = math.max(maxHitTime, math.min(0.54 + ping, math.max(0, minRange - 5.0) / chargeSpeed + 0.04))
+
+        -- 1. Direct in-range / close Gashing Wound grab zone check (<= 10 studs on corner pop-out or if MinChargeRange allows)
+        local inGrabRangeOk = false
+        if flatDist <= 10 and (isCornerPopOut or dist >= minRange) then
+            if aimDot >= 0.45 and lat <= 5.5 then
+                inGrabRangeOk = true
+            elseif flatVel.Magnitude >= 12 then
+                local vDir = flatVel.Unit
+                local vFwd = flatToKiller:Dot(vDir)
+                local vLat = (flatToKiller - vDir * math.max(0, vFwd)).Magnitude
+                if vDir:Dot(toKillerDir) >= 0.45 and vLat <= 5.5 then
+                    inGrabRangeOk = true
+                end
+            end
+        end
+
+        -- 2. Straight-charge check (strict corridor + timed to <= maxStraightHitTime so far straight charges wait until right on time)
+        local straightOk = false
+        if not inGrabRangeOk and (isCornerPopOut or startedFarEnough or dist >= minRange) then
+            local effSpeed = math.clamp(
+                if flatVel.Magnitude >= 18 then math.max(chargeSpeed, flatVel:Dot(toKillerDir)) else chargeSpeed,
+                26,
+                44
+            )
+            local straightHitTime = math.max(0, flatDist - 5.0) / effSpeed
+            if straightHitTime <= maxStraightHitTime and aimDot >= 0.72 and lat <= 5.0 then
+                straightOk = true
+                if flatVel.Magnitude >= 14 then
+                    local vDir = flatVel.Unit
+                    local vFwd = flatToKiller:Dot(vDir)
+                    local vLat = (flatToKiller - vDir * math.max(0, vFwd)).Magnitude
+                    if vDir:Dot(toKillerDir) < 0.60 or vLat > 5.5 then
+                        straightOk = false
+                    end
+                end
+            end
+        end
+
+        -- 3. Timed curving / corner-curve detection:
+        -- Simulate Guest's curve only up to maxHitTime (~0.43s + ping) with a 5.2..5.5 stud hitbox target
+        -- so curves wait until Guest actually arrives inside Gashing Wound's 0.36s..0.50s burst.
+        local curveOk = false
+        if not inGrabRangeOk and not straightOk then
+            local dotRate = 0
+            local yawSpeed = 0
+            local hist = rec and rec.DirHistory
+            if type(hist) == "table" and #hist >= 1 then
+                local ref = hist[1]
+                local dtRef = now - ref.t
+                if dtRef >= 0.04 then
+                    dotRate = (aimDot - ref.dir:Dot(toKillerDir)) / dtRef
+                    yawSpeed = math.acos(math.clamp(gDir:Dot(ref.dir), -1, 1)) / dtRef
+                end
+            end
+
+            local isCurvingIn = (yawSpeed >= 0.35 and dotRate >= 0.20 and aimDot >= 0.30)
+            local isCornerCurve = isCornerPopOut and aimDot >= 0.30 and (dotRate >= 0.15 or (aimDot >= 0.55 and lat <= 6.2))
+            if isCurvingIn or isCornerCurve then
+                local simPos = Vector3.new(gPos.X, 0, gPos.Z)
+                local targetFlat = Vector3.new(myPos.X, 0, myPos.Z)
+                local simDir = gDir
+                local simHorizon = math.min(remainingTime, maxHitTime)
+                local stepDt = 0.03
+                local simT = 0
+                local arcThreshold = if isCornerPopOut then 5.5 else 5.2
+                local firstHitTime = nil
+                while simT < simHorizon do
+                    local h = math.min(stepDt, simHorizon - simT)
+                    simT += h
+                    local toTgt = targetFlat - simPos
+                    if toTgt.Magnitude > 0.1 then
+                        local desired = toTgt.Unit
+                        local delta = desired - simDir
+                        local maxTurn = chargeTurnSpeed * h
+                        if delta.Magnitude <= maxTurn then
+                            simDir = desired
+                        elseif delta.Magnitude > 0.001 then
+                            simDir = (simDir + delta.Unit * maxTurn).Unit
+                        end
+                    end
+                    simPos = simPos + simDir * (chargeSpeed * h)
+                    if (targetFlat - simPos).Magnitude <= arcThreshold then
+                        firstHitTime = simT
+                        break
+                    end
+                end
+
+                if firstHitTime ~= nil and firstHitTime <= maxHitTime then
+                    if isCornerPopOut or dist >= minRange or firstHitTime >= 0.30 then
+                        curveOk = true
+                        if not triggerMode then
+                            triggerMode = "curve"
+                        end
+                    end
+                end
+            end
+        end
+
+        if not inGrabRangeOk and not straightOk and not curveOk then
+            return false, nil
+        end
+    end
+
+    if not hasLineOfSight(gPos, myPos) then
+        return false, nil
+    end
+    return true, triggerMode
 end
 
 local function dispatchGashingWoundCounter(character, myRoot, targetModel, triggerSignal, turnSpeed, notifyTitleText)
@@ -6960,18 +7523,37 @@ local function dispatchGashingWoundCounter(character, myRoot, targetModel, trigg
     local myHum = character:FindFirstChildOfClass("Humanoid")
     gashingWoundState.applyTurnLock(character, myHum)
     gashingWoundState.ParryStartPos = myRoot.Position
+    gashingWoundState.ParryStartTime = now
+    gashingWoundState.TwoTimeLocked = false
+    if targetModel.Name == "TwoTime" and type(gashingWoundState.getSlasherMoveSpeed) == "function" then
+        gashingWoundState.TwoTimeMoveSpeed = gashingWoundState.getSlasherMoveSpeed(character, myRoot)
+    else
+        gashingWoundState.TwoTimeMoveSpeed = nil
+    end
 
     local tRoot = targetModel:FindFirstChild("HumanoidRootPart")
     if tRoot and tRoot:IsA("BasePart") then
         local tPos, tVel = gashingWoundState.sampleTargetKinematics(targetModel)
+        if targetModel.Name == "TwoTime" then
+            local ttProf = getGWProfile("Two Time")
+            local minMoveDist = math.clamp((ttProf and tonumber(ttProf.MinMoveDistance)) or 6, 0, 30)
+            local rawStartDist = Vector3.new(tRoot.Position.X - myRoot.Position.X, 0, tRoot.Position.Z - myRoot.Position.Z).Magnitude
+            gashingWoundState.TwoTimeAllowMove = rawStartDist > minMoveDist
+        else
+            gashingWoundState.TwoTimeAllowMove = false
+        end
         if targetModel.Name == "Veeronica" then
             gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, 0.016, tPos, tVel)
+        elseif targetModel.Name == "TwoTime" and type(gashingWoundState.trackTwoTimeStab) == "function" then
+            gashingWoundState.trackTwoTimeStab(character, myRoot, tRoot, 0.016, tPos, tVel)
         end
-        faceKillerHorizontally(myRoot, tRoot, 0.016, clampedSpeed, true, tVel, tPos)
+        local initialDist = (tRoot.Position - myRoot.Position).Magnitude
+        local frame0Turn = if targetModel.Name == "TwoTime" and initialDist <= 14 then 100 else clampedSpeed
+        faceKillerHorizontally(myRoot, tRoot, 0.016, frame0Turn, true, tVel, tPos)
     end
     gashingWoundState.FaceTarget = targetModel
     gashingWoundState.FaceTurnSpeed = clampedSpeed
-    gashingWoundState.FaceUntil = now + 0.52
+    gashingWoundState.FaceUntil = now + (if targetModel.Name == "TwoTime" then 0.65 else 0.52)
 
     -- Dispatch synchronously on frame 0
     pcall(originalFireServerConnection, Network, "UseActorAbility", "REMOTE_EVENT", "GashingWound")
@@ -6986,26 +7568,89 @@ end
 
 tryGashingWoundOnTwoTime = function(twoTimeModel, triggerSignal, reasonLabel, isCrouchStabHint)
     if not Settings.GashingWoundParry then
-        return false
+        return false, false
     end
     local prof = getGWProfile("Two Time")
     if prof.Enabled ~= true then
-        return false
+        return false, false
     end
     local character = LocalPlayer.Character
     local myRoot = character and character:FindFirstChild("HumanoidRootPart")
     if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
-        return false
+        return false, false
     end
 
     local isCrouchStab = isCrouchStabHint == true
         or isTwoTimeCrouchStabSignal(twoTimeModel, triggerSignal, nil)
-    if not isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof) then
-        return false
+
+    local tRoot = twoTimeModel:FindFirstChild("HumanoidRootPart")
+    if isCrouchStab then
+        local now = os.clock()
+        local existingPending = gashingWoundState.PendingTwoTimeCrouch[twoTimeModel]
+        if existingPending and now <= existingPending.ExpiresAt then
+            return false, true
+        end
+        -- Ignore crouch-stabs that started outside CrouchRange (prevents mid-lunge entry bait)
+        if (now - (gashingWoundState.LastRejectedCrouchAt[twoTimeModel] or 0)) < 1.1 then
+            return false, false
+        end
+        if typeof(triggerSignal) == "Instance" then
+            if triggerSignal:IsA("AnimationTrack") then
+                local anim = triggerSignal.Animation
+                local aId = anim and normalizeAssetId(anim.AnimationId) or nil
+                local aName = (anim and anim.Name ~= "" and anim.Name) or triggerSignal.Name
+                -- LungeLoop only starts 0.50s after LungeStart (mid-lunge, never the start)
+                if aId == "115194624791339" or aName == "LungeLoop" or triggerSignal.TimePosition > 0.18 then
+                    return false, false
+                end
+            elseif triggerSignal:IsA("Sound") and triggerSignal.TimePosition > 0.18 then
+                return false, false
+            end
+        end
+        if tRoot and tRoot:IsA("BasePart") then
+            local standRange = math.clamp(tonumber(prof.StandingRange) or 12, 4, 30)
+            local crouchRange = math.clamp(tonumber(prof.CrouchRange) or 28, 10, 35)
+            local maxRange = math.max(standRange, crouchRange)
+            if (tRoot.Position - myRoot.Position).Magnitude > maxRange then
+                gashingWoundState.LastRejectedCrouchAt[twoTimeModel] = now
+                return false, false
+            end
+        end
     end
 
-    local finalLabel = if isCrouchStab then ("Two Time (crouch " .. reasonLabel .. ")") else ("Two Time (" .. reasonLabel .. ")")
-    return dispatchGashingWoundCounter(character, myRoot, twoTimeModel, triggerSignal, prof.TurnSpeed, finalLabel)
+    if not isTwoTimeBackstabAttempt(twoTimeModel, myRoot, isCrouchStab, prof) then
+        return false, false
+    end
+
+    local rawFlatDist = if tRoot and tRoot:IsA("BasePart")
+        then Vector3.new(tRoot.Position.X - myRoot.Position.X, 0, tRoot.Position.Z - myRoot.Position.Z).Magnitude
+        else nil
+    local startDistStuds = if rawFlatDist then math.round(rawFlatDist) else nil
+
+    -- For far crouch-stabs (> 15 studs), Two Time takes ~0.30s windup + ~dist/75s flight time,
+    -- whereas Gashing Wound's hitbox burst runs at 0.36s..0.50s. Delay proportionally to flight time
+    -- (0s at <=15 studs, ~0.09s at 22 studs, ~0.20s at 30 studs, ~0.26s at 35 studs) so Gashing Wound
+    -- lands as Two Time arrives instead of expiring early.
+    if isCrouchStab and rawFlatDist and rawFlatDist > 15 then
+        local farDelay = math.clamp((rawFlatDist - 15) / 75, 0, 0.28)
+        if farDelay > 0.015 then
+            local now = os.clock()
+            gashingWoundState.PendingTwoTimeCrouch[twoTimeModel] = {
+                ReadyAt = now + farDelay,
+                ExpiresAt = now + farDelay + 0.18,
+                Signal = triggerSignal,
+                Reason = reasonLabel,
+                StartDist = startDistStuds,
+            }
+            return false, true
+        end
+    end
+
+    local distTag = if startDistStuds then (", " .. tostring(startDistStuds) .. " studs") else ""
+    local finalLabel = if isCrouchStab
+        then ("Two Time (crouch " .. reasonLabel .. distTag .. ")")
+        else ("Two Time (" .. reasonLabel .. distTag .. ")")
+    return dispatchGashingWoundCounter(character, myRoot, twoTimeModel, triggerSignal, prof.TurnSpeed, finalLabel), false
 end
 
 local function tryGashingWoundOnGuestCharge(guestModel, triggerSignal, reasonLabel)
@@ -7021,11 +7666,13 @@ local function tryGashingWoundOnGuestCharge(guestModel, triggerSignal, reasonLab
     if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
         return false
     end
-    if not isGuestChargeInRange(guestModel, myRoot, prof) then
+    local inRange, modeTag = isGuestChargeInRange(guestModel, myRoot, prof)
+    if not inRange then
         return false
     end
 
-    return dispatchGashingWoundCounter(character, myRoot, guestModel, triggerSignal, prof.TurnSpeed, "Guest Charge (" .. reasonLabel .. ")")
+    local tag = modeTag or reasonLabel
+    return dispatchGashingWoundCounter(character, myRoot, guestModel, triggerSignal, prof.TurnSpeed, "Guest Charge (" .. tag .. ")")
 end
 
 gashingWoundState.GuestPunchAnimIds = {
@@ -7386,6 +8033,159 @@ function gashingWoundState.sampleTargetKinematics(targetModel)
     return pos, vel
 end
 
+function gashingWoundState.getSlasherMoveSpeed(character, myRoot)
+    if not gashingWoundState.SprintingModuleLoaded then
+        gashingWoundState.SprintingModuleLoaded = true
+        pcall(function()
+            local sys = ReplicatedStorage:FindFirstChild("Systems")
+            local ch = sys and sys:FindFirstChild("Character")
+            local gm = ch and ch:FindFirstChild("Game")
+            local sp = gm and gm:FindFirstChild("Sprinting")
+            if sp and sp:IsA("ModuleScript") then
+                gashingWoundState.SprintingModule = (require :: any)(sp)
+            end
+        end)
+    end
+
+    local myActor = getActorForCharacter(character)
+    local cfg = type(myActor) == "table" and myActor.Config or nil
+    local cfgWalk = math.clamp((type(cfg) == "table" and tonumber(cfg.Speed)) or 9, 6, 16)
+    local prof = getGWProfile("Two Time")
+    local walkSpeed = math.clamp((prof and tonumber(prof.WalkMoveSpeed)) or 9, 0, 20)
+    local sprintSpeed = math.clamp((prof and tonumber(prof.RunMoveSpeed)) or 28, 0, 35)
+
+    local sprinting = gashingWoundState.SprintingModule
+    local isRunning = type(sprinting) == "table" and sprinting.IsSprinting == true
+    if not isRunning and myRoot and myRoot:IsA("BasePart") then
+        local flatSpeed = Vector3.new(myRoot.AssemblyLinearVelocity.X, 0, myRoot.AssemblyLinearVelocity.Z).Magnitude
+        if flatSpeed > (cfgWalk + 4) then
+            isRunning = true
+        end
+    end
+
+    return if isRunning then sprintSpeed else walkSpeed
+end
+
+function gashingWoundState.isTwoTimeLungeStartPlaying(twoTimeModel)
+    local hum = twoTimeModel and twoTimeModel:FindFirstChildOfClass("Humanoid")
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        return false
+    end
+    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        if track.IsPlaying then
+            local anim = track.Animation
+            local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+            local name = (anim and anim.Name ~= "" and anim.Name) or track.Name
+            if animId == "89448354637442" or name == "LungeStart" then
+                return track.TimePosition < 0.48
+            end
+        end
+    end
+    return false
+end
+
+function gashingWoundState.trackTwoTimeStab(character, myRoot, tRoot, dt, trackedPos, trackedVel)
+    if not character or not myRoot or not tRoot or isPlayingGashingWoundGrab(character) then
+        return
+    end
+
+    local function stopMotion()
+        local myHum = character:FindFirstChildOfClass("Humanoid")
+        if myHum then
+            pcall(function()
+                myHum:Move(Vector3.zero, false)
+            end)
+        end
+        local curVel = myRoot.AssemblyLinearVelocity
+        myRoot.AssemblyLinearVelocity = Vector3.new(0, curVel.Y, 0)
+    end
+
+    local prof = getGWProfile("Two Time")
+    local maxTravel = math.clamp((prof and tonumber(prof.MaxMoveDistance)) or 8, 0, 20)
+    local maxTrackDist = math.max(22, math.clamp((prof and tonumber(prof.CrouchRange)) or 28, 10, 35) + 6)
+    local moveSpeed = gashingWoundState.TwoTimeMoveSpeed or gashingWoundState.getSlasherMoveSpeed(character, myRoot)
+    local elapsed = os.clock() - (gashingWoundState.ParryStartTime or 0)
+
+    if gashingWoundState.TwoTimeAllowMove == false then
+        stopMotion()
+        return
+    end
+
+    local myPos = myRoot.Position
+    local startPos = gashingWoundState.ParryStartPos or myPos
+    local movedDist = Vector3.new(myPos.X - startPos.X, 0, myPos.Z - startPos.Z).Magnitude
+    local remainingBudget = maxTravel - movedDist
+
+    local tPos = if typeof(trackedPos) == "Vector3" then trackedPos else tRoot.Position
+    local tVel = if typeof(trackedVel) == "Vector3" then trackedVel else tRoot.AssemblyLinearVelocity
+    local rawFlatDist = Vector3.new(tPos.X - myPos.X, 0, tPos.Z - myPos.Z).Magnitude
+    local tLead = Vector3.new(tVel.X, 0, tVel.Z) * 0.085
+    if tLead.Magnitude > 2.8 then
+        tLead = tLead.Unit * 2.8
+    end
+    local aimPos = tPos + tLead
+    local flatDelta = Vector3.new(aimPos.X - myPos.X, 0, aimPos.Z - myPos.Z)
+    local flatDist = flatDelta.Magnitude
+
+    local stopGap = 3.8
+
+    -- At >= 0.26s (~100ms before GashingWound's ~0.36s server hitbox burst), finalize placement once
+    -- up to MaxMoveDistance if Two Time is still out of stationary grab reach, then freeze motion & aim
+    -- so all hitbox ticks stack in one exact spot (verified 0.000 stud spread at 0.26s).
+    if elapsed >= 0.26 then
+        if not gashingWoundState.TwoTimeLocked then
+            gashingWoundState.TwoTimeLocked = true
+            if maxTravel > 0.05 and moveSpeed > 0.05 and remainingBudget > 0.05
+                and rawFlatDist > 4.2
+                and flatDist > 4.2 and flatDist <= maxTrackDist and math.abs(tPos.Y - myPos.Y) <= 7.5 then
+                local dir = flatDelta.Unit
+                local finalStep = math.min(flatDist - stopGap, remainingBudget)
+                if finalStep > 0.05 then
+                    local nextPos = Vector3.new(myPos.X + dir.X * finalStep, myPos.Y, myPos.Z + dir.Z * finalStep)
+                    local stepUp = Vector3.new(0, 1.0, 0)
+                    if hasLineOfSight(myPos + stepUp, nextPos + stepUp) then
+                        myRoot.CFrame = CFrame.new(nextPos) * myRoot.CFrame.Rotation
+                    end
+                end
+            end
+            faceKillerHorizontally(myRoot, tRoot, 0.016, 100, true, tVel, tPos)
+        end
+        stopMotion()
+        return
+    end
+
+    if rawFlatDist <= 4.2 or maxTravel <= 0.05 or moveSpeed <= 0.05 or remainingBudget <= 0.05 then
+        stopMotion()
+        return
+    end
+
+    -- Move at customized walk/run speed capped by MaxMoveDistance from ParryStartPos during windup
+    if flatDist > 3.6 and flatDist <= maxTrackDist and math.abs(tPos.Y - myPos.Y) <= 7.5 then
+        local dir = flatDelta.Unit
+        local stepDist = math.min(flatDist - stopGap, remainingBudget, math.clamp(dt or 0.016, 0.004, 0.05) * moveSpeed)
+        if stepDist > 0.02 then
+            local myHum = character:FindFirstChildOfClass("Humanoid")
+            if myHum then
+                pcall(function()
+                    myHum:Move(dir, false)
+                end)
+            end
+            local nextPos = Vector3.new(myPos.X + dir.X * stepDist, myPos.Y, myPos.Z + dir.Z * stepDist)
+            local stepUp = Vector3.new(0, 1.0, 0)
+            if hasLineOfSight(myPos + stepUp, nextPos + stepUp) then
+                myRoot.CFrame = CFrame.new(nextPos) * myRoot.CFrame.Rotation
+            end
+            local curVel = myRoot.AssemblyLinearVelocity
+            myRoot.AssemblyLinearVelocity = Vector3.new(dir.X * moveSpeed, curVel.Y, dir.Z * moveSpeed)
+        else
+            stopMotion()
+        end
+    else
+        stopMotion()
+    end
+end
+
 function gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, dt, trackedPos, trackedVel)
     if not character or not myRoot or not tRoot or isPlayingGashingWoundGrab(character) then
         return
@@ -7467,26 +8267,31 @@ function gashingWoundState.isVeeronicaBumpOrPhaseThreat(veeModel, myRoot, prof)
     end
 
     local trackedPos, trackedVel = gashingWoundState.sampleTargetKinematics(veeModel)
-    local baseRange = math.clamp(tonumber(prof.BumpRange) or 16, 6, 35)
+    local minRange = math.clamp(tonumber(prof.MinBumpRange) or 5, 0, 20)
+    local baseRange = math.clamp(tonumber(prof.BumpRange) or 10, 6, 35)
     local myPos = myRoot.Position
     local vPos = trackedPos or vRoot.Position
     local dist = (vPos - myPos).Magnitude
-    if dist > baseRange or math.abs(vPos.Y - myPos.Y) > 9 then
+    if dist < minRange or dist > baseRange or math.abs(vPos.Y - myPos.Y) > 9 then
         return false
     end
 
-    -- Close point-blank range triggers regardless of angle; mid/far skating requires firmly approaching Slasher
-    if dist > math.min(baseRange, 8.5) then
-        local flatToMe = Vector3.new(myPos.X - vPos.X, 0, myPos.Z - vPos.Z)
-        local flatDir = if flatToMe.Magnitude > 0.01 then flatToMe.Unit else Vector3.zero
-        local flatTargetVel = Vector3.new(trackedVel.X, 0, trackedVel.Z)
-        local targetClosingSpeed = flatTargetVel:Dot(flatDir)
-        local lookFlat = Vector3.new(vRoot.CFrame.LookVector.X, 0, vRoot.CFrame.LookVector.Z)
-        local lookDot = if lookFlat.Magnitude > 0.01 then lookFlat.Unit:Dot(flatDir) else -1
-        local commitDot = if flatTargetVel.Magnitude >= 8 then flatTargetVel.Unit:Dot(flatDir) else lookDot
-        if targetClosingSpeed < 10 or commitDot < 0.60 then
-            return false
-        end
+    -- Require Veeronica to be facing Slasher and moving toward Slasher so chasing her from behind never triggers a whiff
+    local flatToMe = Vector3.new(myPos.X - vPos.X, 0, myPos.Z - vPos.Z)
+    if flatToMe.Magnitude <= 0.05 then
+        return false
+    end
+    local flatDir = flatToMe.Unit
+    local lookFlat = Vector3.new(vRoot.CFrame.LookVector.X, 0, vRoot.CFrame.LookVector.Z)
+    local lookDot = if lookFlat.Magnitude > 0.01 then lookFlat.Unit:Dot(flatDir) else -1
+    if lookDot < 0.50 then
+        return false
+    end
+
+    local flatTargetVel = Vector3.new(trackedVel.X, 0, trackedVel.Z)
+    local targetClosingSpeed = flatTargetVel:Dot(flatDir)
+    if targetClosingSpeed < 6 then
+        return false
     end
 
     return hasLineOfSight(vPos, myPos)
@@ -7645,6 +8450,9 @@ tryGashingWoundFromSound = function(sound, sourceSurvivor, soundId)
     local character = LocalPlayer.Character
     local myRoot = character and character:FindFirstChild("HumanoidRootPart")
 
+    -- Always track Guest 1337 ChargingHit / ChargeCooldownActivated for the 20s global charge resistance cooldown
+    gashingWoundState.checkSoundForGlobalGuestChargeHit(sound, sourceSurvivor, soundId)
+
     -- Always record Guest 1337 Punch / ParryPunch sounds for Slasher knockback reduction (even behind corners or with GW Parry OFF)
     if isSlasherCharacter(character) and myRoot and myRoot:IsA("BasePart")
         and gashingWoundState.isGuestPunchSound(sound, sourceSurvivor, soundId) then
@@ -7680,9 +8488,10 @@ tryGashingWoundFromSound = function(sound, sourceSurvivor, soundId)
         return false
     end
 
-    -- 1. Guest 1337 Charge sound (360° any direction)
+    -- 1. Guest 1337 Charge sound (record Charge start timestamp even behind walls for timer + corner pop-out)
     if isGuestChargeSound(sound, sourceSurvivor, soundId) then
         if sourceSurvivor and sourceSurvivor.Name == "Guest1337" then
+            gashingWoundState.updateGuestChargeState(sourceSurvivor, true, myRoot, sound.TimePosition)
             return tryGashingWoundOnGuestCharge(sourceSurvivor, sound, "sound")
         end
         local soundPos = if sound.Parent and sound.Parent:IsA("BasePart") then sound.Parent.Position else nil
@@ -7702,6 +8511,7 @@ tryGashingWoundFromSound = function(sound, sourceSurvivor, soundId)
             end
         end
         if bestGuest then
+            gashingWoundState.updateGuestChargeState(bestGuest, true, myRoot, sound.TimePosition)
             return tryGashingWoundOnGuestCharge(bestGuest, sound, "sound")
         end
         return false
@@ -7799,9 +8609,6 @@ local function checkTargetTrackForGashingWound(surv, track)
         return false
     end
     if surv.Name == "TwoTime" then
-        if track.TimePosition > 0.45 then
-            return false
-        end
         local rule = SURVIVOR_STUN_RULES.TwoTime
         loadSurvivorStunSignatures("TwoTime")
         local anim = track.Animation
@@ -7814,6 +8621,13 @@ local function checkTargetTrackForGashingWound(surv, track)
             return false
         end
         local isCrouch = isTwoTimeCrouchStabSignal(surv, track, animId)
+        if isCrouch and (animId == "115194624791339" or trackName == "LungeLoop") then
+            return false
+        end
+        local maxAnimTime = if isCrouch then 0.18 else 0.45
+        if track.TimePosition > maxAnimTime then
+            return false
+        end
         return tryGashingWoundOnTwoTime(surv, track, "anim", isCrouch)
     end
     return false
@@ -7865,6 +8679,20 @@ ToolkitState.connect(SurvivorsFolder.DescendantAdded, function(desc)
         end
     end
 end)
+ToolkitState.connect(KillersFolder.DescendantAdded, function(desc)
+    if desc:IsA("Sound") then
+        local function checkHit()
+            if genv.__ForsakenToolkitGeneration == executionGeneration and desc.IsPlaying then
+                gashingWoundState.checkSoundForGlobalGuestChargeHit(desc, nil, normalizeAssetId(desc.SoundId))
+            end
+        end
+        ToolkitState.connect(desc.Played, checkHit)
+        ToolkitState.connect(desc:GetPropertyChangedSignal("IsPlaying"), checkHit)
+        if desc.IsPlaying then
+            checkHit()
+        end
+    end
+end)
 
 -- Lightweight active-track & skating scan (NO GetDescendants in RenderStepped!)
 local function scanTargetsForGashingWound()
@@ -7875,6 +8703,32 @@ local function scanTargetsForGashingWound()
     local myRoot = character and character:FindFirstChild("HumanoidRootPart")
     if not character or not myRoot or not myRoot:IsA("BasePart") or not isSlasherGashingWoundReady(character) then
         return
+    end
+
+    -- Fire scheduled far Two Time crouch-stab parries right on time (or immediately if Two Time closes <= 14 studs)
+    local now = os.clock()
+    for ttModel, pending in pairs(gashingWoundState.PendingTwoTimeCrouch) do
+        if not ttModel or ttModel.Parent ~= SurvivorsFolder or now > pending.ExpiresAt then
+            gashingWoundState.PendingTwoTimeCrouch[ttModel] = nil
+        else
+            local tRoot = ttModel:FindFirstChild("HumanoidRootPart")
+            if not tRoot or not tRoot:IsA("BasePart") then
+                gashingWoundState.PendingTwoTimeCrouch[ttModel] = nil
+            else
+                local curDist = Vector3.new(tRoot.Position.X - myRoot.Position.X, 0, tRoot.Position.Z - myRoot.Position.Z).Magnitude
+                if now >= pending.ReadyAt or curDist <= 14 then
+                    gashingWoundState.PendingTwoTimeCrouch[ttModel] = nil
+                    local prof = getGWProfile("Two Time")
+                    if prof.Enabled == true and isTwoTimeBackstabAttempt(ttModel, myRoot, true, prof) then
+                        local distTag = if pending.StartDist then (", " .. tostring(pending.StartDist) .. " studs") else ""
+                        local finalLabel = "Two Time (crouch " .. tostring(pending.Reason or "stab") .. distTag .. ")"
+                        if dispatchGashingWoundCounter(character, myRoot, ttModel, pending.Signal, prof.TurnSpeed, finalLabel) then
+                            return
+                        end
+                    end
+                end
+            end
+        end
     end
 
     for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
@@ -7953,6 +8807,12 @@ ToolkitState.connect(RunService.RenderStepped, function(dt)
     local tPos, tVel = gashingWoundState.sampleTargetKinematics(target)
     if target.Name == "Veeronica" then
         gashingWoundState.trackVeeronicaBumpOrPhase(character, myRoot, tRoot, dt, tPos, tVel)
+    elseif target.Name == "TwoTime" then
+        gashingWoundState.trackTwoTimeStab(character, myRoot, tRoot, dt, tPos, tVel)
+        if (os.clock() - (gashingWoundState.ParryStartTime or 0)) < 0.26 then
+            faceKillerHorizontally(myRoot, tRoot, dt, gashingWoundState.FaceTurnSpeed, true, tVel, tPos)
+        end
+        return
     elseif target.Name == "Guest1337"
         and type(gashingWoundState.LastSourceLabel) == "string"
         and string.find(gashingWoundState.LastSourceLabel, "Punch", 1, true) then
@@ -7969,21 +8829,66 @@ ToolkitState.connect(RunService.Heartbeat, function()
         return
     end
     local now = os.clock()
+    local myCharHB = LocalPlayer.Character
+    if isSlasherCharacter(myCharHB) then
+        if gashingWoundState.LastSlasherChar ~= myCharHB then
+            gashingWoundState.LastSlasherChar = myCharHB
+            gashingWoundState.LastSlasherTimesHit = tonumber(myCharHB:GetAttribute("TimesHit")) or 0
+            gashingWoundState.GlobalGuestChargeCooldownUntil = 0
+        else
+            local curTimesHit = tonumber(myCharHB:GetAttribute("TimesHit")) or 0
+            local prevTimesHit = gashingWoundState.LastSlasherTimesHit or curTimesHit
+            if curTimesHit > prevTimesHit then
+                gashingWoundState.LastSlasherTimesHit = curTimesHit
+                if not isPlayingGashingWoundGrab(myCharHB) then
+                    local attackerName = myCharHB:GetAttribute("RecentAttacker")
+                    local myRootCheck = myCharHB:FindFirstChild("HumanoidRootPart")
+                    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+                        if surv.Name == "Guest1337" then
+                            local rec = gashingWoundState.GuestChargeState[surv]
+                            local chargingRecently = rec ~= nil and (now - (rec.LastSeenAt or 0)) <= 0.35
+                            local punchedRecently = (now - (gashingWoundState.LastGuestPunchAt[surv] or 0)) <= 0.35
+                            if chargingRecently and not punchedRecently then
+                                local nameMatches = type(attackerName) == "string" and surv:GetAttribute("Username") == attackerName
+                                local gRoot = surv:FindFirstChild("HumanoidRootPart")
+                                local closeEnough = myRootCheck and gRoot and (gRoot.Position - myRootCheck.Position).Magnitude <= 14
+                                if nameMatches or closeEnough then
+                                    gashingWoundState.markGlobalGuestChargeCooldown(surv)
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+            elseif curTimesHit < prevTimesHit then
+                gashingWoundState.LastSlasherTimesHit = curTimesHit
+            end
+        end
+    else
+        gashingWoundState.LastSlasherChar = nil
+        gashingWoundState.LastSlasherTimesHit = nil
+    end
+
     for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
         if surv.Name == "Veeronica" or surv.Name == "TwoTime" or surv.Name == "Guest1337" then
             gashingWoundState.sampleTargetKinematics(surv)
             if surv.Name == "Guest1337" and isSlasherCharacter(LocalPlayer.Character) then
+                local myRootHB = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                 local gHum = surv:FindFirstChildOfClass("Humanoid")
                 local gAnim = gHum and gHum:FindFirstChildOfClass("Animator")
+                local isChargingNow = false
                 if gAnim then
                     wireGashingWoundTargetAnimator(surv, gAnim)
                     for _, tr in ipairs(gAnim:GetPlayingAnimationTracks()) do
                         if gashingWoundState.isGuestPunchTrack(surv, tr, true) then
                             gashingWoundState.LastGuestPunchAt[surv] = now
-                            break
+                        end
+                        if isGuestChargeTrack(surv, tr) then
+                            isChargingNow = true
                         end
                     end
                 end
+                gashingWoundState.updateGuestChargeState(surv, isChargingNow, myRootHB, nil)
             end
         end
     end
@@ -8002,6 +8907,21 @@ ToolkitState.connect(RunService.Heartbeat, function()
         for model, ts in pairs(gashingWoundState.LastGuestPunchAt) do
             if not model or model.Parent ~= SurvivorsFolder or (now - ts) > 2.0 then
                 gashingWoundState.LastGuestPunchAt[model] = nil
+            end
+        end
+        for model, ts in pairs(gashingWoundState.LastRejectedCrouchAt) do
+            if not model or model.Parent ~= SurvivorsFolder or (now - ts) > 2.0 then
+                gashingWoundState.LastRejectedCrouchAt[model] = nil
+            end
+        end
+        for model, pending in pairs(gashingWoundState.PendingTwoTimeCrouch) do
+            if not model or model.Parent ~= SurvivorsFolder or now > pending.ExpiresAt then
+                gashingWoundState.PendingTwoTimeCrouch[model] = nil
+            end
+        end
+        for model, rec in pairs(gashingWoundState.GuestChargeState) do
+            if not model or model.Parent ~= SurvivorsFolder or (now - (rec.LastSeenAt or 0)) > 2.0 then
+                gashingWoundState.GuestChargeState[model] = nil
             end
         end
         for model, _ in pairs(gashingWoundState.TargetKinematics) do
