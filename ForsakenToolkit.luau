@@ -621,6 +621,8 @@ if type(Settings) ~= "table" then
         GuestReverseChargeKeybind = "None",
         GuestReverseChargeTurnSpeed = 80,
         GuestReverseChargeFlipDelay = 0.05,
+        StunImmunityHudEnabled = true,
+        StunImmunityHudPos = nil,
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
         GUIKeybind = "RightControl",
     }
@@ -696,6 +698,13 @@ if type(Settings) ~= "table" then
         if tonumber(saved.GuestReverseChargeFlipDelay) ~= nil then
             Settings.GuestReverseChargeFlipDelay = math.clamp(math.round((tonumber(saved.GuestReverseChargeFlipDelay) :: number) * 100) / 100, 0, 0.35)
         end
+        if type(saved.StunImmunityHudEnabled) == "boolean" then
+            Settings.StunImmunityHudEnabled = saved.StunImmunityHudEnabled
+        end
+        local savedStunHudPos = gwHud.sanitizePos(saved.StunImmunityHudPos)
+        if savedStunHudPos then
+            Settings.StunImmunityHudPos = savedStunHudPos
+        end
         if type(saved.LegacyTwoTime) == "boolean" then
             Settings.LegacyTwoTime = saved.LegacyTwoTime
         end
@@ -754,6 +763,10 @@ if not gwHud.isValidKeyPicker(Settings.GuestReverseChargeKeybind) then
 end
 Settings.GuestReverseChargeTurnSpeed = math.clamp(math.round(tonumber(Settings.GuestReverseChargeTurnSpeed) or 80), 1, 100)
 Settings.GuestReverseChargeFlipDelay = math.clamp(math.round((tonumber(Settings.GuestReverseChargeFlipDelay) or 0.05) * 100) / 100, 0, 0.35)
+if type(Settings.StunImmunityHudEnabled) ~= "boolean" then
+    Settings.StunImmunityHudEnabled = true
+end
+Settings.StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos)
 Settings.GuestReverseChargeHudPos = nil
 Settings.GuestReverseChargeEnabled = nil
 Settings.GuestReverseChargeUseMB4 = nil
@@ -802,6 +815,8 @@ local function buildConfigSnapshot()
         GuestReverseChargeKeybind = if gwHud.isValidKeyPicker(Settings.GuestReverseChargeKeybind) then Settings.GuestReverseChargeKeybind else "None",
         GuestReverseChargeTurnSpeed = math.clamp(math.round(tonumber(Settings.GuestReverseChargeTurnSpeed) or 80), 1, 100),
         GuestReverseChargeFlipDelay = math.clamp(math.round((tonumber(Settings.GuestReverseChargeFlipDelay) or 0.05) * 100) / 100, 0, 0.35),
+        StunImmunityHudEnabled = Settings.StunImmunityHudEnabled == true,
+        StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos),
         LegacyTwoTime = Settings.LegacyTwoTime == true,
         GUIKeybind = Settings.GUIKeybind,
     }
@@ -2704,6 +2719,47 @@ end)()
             local prof = getEditingNoliProfile()
             prof.KnockbackKeep = math.clamp(math.round(value), 0, 100)
             saveSettingsToDisk(false)
+        end,
+    })
+end)()
+
+;(function()
+    local StunImmunityGroup = Tabs.Survivors:AddRightGroupbox("Killer Stun Immunity HUD", "clock")
+
+    StunImmunityGroup:AddToggle("StunImmunityHudToggle", {
+        Text = "Show Stun Immunity Popup",
+        Tooltip = "Shows a draggable top popup with the live killer stun immunity countdown (6s base + 3s per alive Sentinel).",
+        Default = Settings.StunImmunityHudEnabled ~= false,
+        Callback = function(value)
+            Settings.StunImmunityHudEnabled = value == true
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.update) == "function" then
+                ToolkitState.stunImmunityHud.update()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StunImmunityGroup:AddToggle("StunImmunityPreviewToggle", {
+        Text = "Preview / Drag Popup",
+        Tooltip = "Shows a sample popup at the top of your screen so you can drag and position it anytime.",
+        Default = false,
+        Callback = function(value)
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.setPreview) == "function" then
+                ToolkitState.stunImmunityHud.setPreview(value == true)
+            end
+        end,
+    })
+
+    StunImmunityGroup:AddButton({
+        Text = "Reset Popup Position",
+        Tooltip = "Moves the Stun Immunity popup back to the top-center of your screen.",
+        Func = function()
+            Settings.StunImmunityHudPos = nil
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.resetPos) == "function" then
+                ToolkitState.stunImmunityHud.resetPos()
+            end
+            saveSettingsToDisk(false)
+            notify("Stun Immunity HUD", "Popup position reset to top-center.", 1.8)
         end,
     })
 end)()
@@ -9374,6 +9430,433 @@ end)
     end
 end)()
 
+;(function()
+    local UserInputService = game:GetService("UserInputService")
+    local DEFAULT_STUN_POS = UDim2.new(0.5, -135, 0, 14)
+
+    local function cleanupStunHudByName(guiName)
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, container in ipairs({ if okHui then hui else nil, if okCore then coreGui else nil, playerGui }) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.Name == guiName then
+                        pcall(function()
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    cleanupStunHudByName("__ForsakenToolkitStunHud")
+
+    local function getStunHudParent()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        if okHui and hui then
+            return hui
+        end
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        if okCore and coreGui then
+            return coreGui
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local function countLivingSentinels()
+        local count = 0
+        local seenRigs = {}
+        if type(ActorsModule) == "table" and type(ActorsModule.CurrentActors) == "table" then
+            for _, actor in pairs(ActorsModule.CurrentActors) do
+                if type(actor) == "table" and type(actor.Config) == "table" and actor.Config.Class == "Sentinel" then
+                    local rig = actor.Rig
+                    if rig then
+                        seenRigs[rig] = true
+                    end
+                    local hum = rig and rig:FindFirstChildOfClass("Humanoid")
+                    if (not rig or rig.Parent == SurvivorsFolder) and (not hum or hum.Health > 0) then
+                        count += 1
+                    end
+                end
+            end
+        end
+        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+            if not seenRigs[surv] then
+                local hum = surv:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    local actor = getActorForCharacter(surv)
+                    if type(actor) == "table" and type(actor.Config) == "table" and actor.Config.Class == "Sentinel" then
+                        count += 1
+                    end
+                end
+            end
+        end
+        return count
+    end
+
+    local function getActiveRealKiller()
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if killer:IsA("Model")
+                and not killer:HasTag("Hallucination")
+                and killer:GetAttribute("IsHallucination") ~= true
+                and killer:FindFirstChildOfClass("Humanoid") then
+                return killer
+            end
+        end
+        return nil
+    end
+
+    local parent = getStunHudParent()
+    local screenGui, card, stroke, iconDot, titleLabel, subLabel, fillBar
+    if parent then
+        screenGui = Instance.new("ScreenGui")
+        screenGui.Name = "__ForsakenToolkitStunHud"
+        screenGui.ResetOnSpawn = false
+        screenGui.IgnoreGuiInset = true
+        screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        screenGui.DisplayOrder = 100001
+
+        local saved = gwHud.sanitizePos(Settings.StunImmunityHudPos)
+        card = Instance.new("Frame")
+        card.Name = "StunImmunityCard"
+        card.Size = UDim2.fromOffset(270, 44)
+        card.Position = if saved
+            then UDim2.new(saved.XScale, saved.XOffset, saved.YScale, saved.YOffset)
+            else DEFAULT_STUN_POS
+        card.BackgroundColor3 = Color3.fromRGB(19, 22, 28)
+        card.BackgroundTransparency = 0.1
+        card.BorderSizePixel = 0
+        card.Active = true
+        card.Visible = false
+        card.Parent = screenGui
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 9)
+        corner.Parent = card
+
+        stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1.6
+        stroke.Transparency = 0.1
+        stroke.Color = Color3.fromRGB(78, 200, 255)
+        stroke.Parent = card
+
+        iconDot = Instance.new("Frame")
+        iconDot.Name = "Dot"
+        iconDot.Size = UDim2.fromOffset(10, 10)
+        iconDot.Position = UDim2.new(0, 12, 0.5, -6)
+        iconDot.BorderSizePixel = 0
+        iconDot.BackgroundColor3 = Color3.fromRGB(78, 200, 255)
+        iconDot.Parent = card
+
+        local dotCorner = Instance.new("UICorner")
+        dotCorner.CornerRadius = UDim.new(1, 0)
+        dotCorner.Parent = iconDot
+
+        titleLabel = Instance.new("TextLabel")
+        titleLabel.Name = "TitleLabel"
+        titleLabel.Size = UDim2.new(1, -110, 0, 24)
+        titleLabel.Position = UDim2.new(0, 28, 0, 7)
+        titleLabel.BackgroundTransparency = 1
+        titleLabel.Font = Enum.Font.GothamBold
+        titleLabel.TextSize = 14
+        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+        titleLabel.TextColor3 = Color3.fromRGB(238, 245, 252)
+        titleLabel.Text = "Stun Immunity: 9.0s"
+        titleLabel.Parent = card
+
+        subLabel = Instance.new("TextLabel")
+        subLabel.Name = "SubLabel"
+        subLabel.Size = UDim2.new(0, 90, 0, 24)
+        subLabel.Position = UDim2.new(1, -100, 0, 7)
+        subLabel.BackgroundTransparency = 1
+        subLabel.Font = Enum.Font.GothamMedium
+        subLabel.TextSize = 11
+        subLabel.TextXAlignment = Enum.TextXAlignment.Right
+        subLabel.TextColor3 = Color3.fromRGB(165, 182, 202)
+        subLabel.Text = "1 Sentinel"
+        subLabel.Parent = card
+
+        local barTrack = Instance.new("Frame")
+        barTrack.Name = "BarTrack"
+        barTrack.Size = UDim2.new(1, -20, 0, 3)
+        barTrack.Position = UDim2.new(0, 10, 1, -8)
+        barTrack.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
+        barTrack.BackgroundTransparency = 0.2
+        barTrack.BorderSizePixel = 0
+        barTrack.Parent = card
+
+        local trackCorner = Instance.new("UICorner")
+        trackCorner.CornerRadius = UDim.new(1, 0)
+        trackCorner.Parent = barTrack
+
+        fillBar = Instance.new("Frame")
+        fillBar.Name = "FillBar"
+        fillBar.Size = UDim2.new(1, 0, 1, 0)
+        fillBar.BackgroundColor3 = Color3.fromRGB(78, 200, 255)
+        fillBar.BorderSizePixel = 0
+        fillBar.Parent = barTrack
+
+        local fillCorner = Instance.new("UICorner")
+        fillCorner.CornerRadius = UDim.new(1, 0)
+        fillCorner.Parent = fillBar
+
+        screenGui.Parent = parent
+
+        local dragging = false
+        local dragMoved = false
+        local dragStart = Vector2.zero
+        local startAbsPos = Vector2.zero
+
+        ToolkitState.connect(card.InputBegan, function(input)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragMoved = false
+                dragStart = Vector2.new(input.Position.X, input.Position.Y)
+                startAbsPos = card.AbsolutePosition
+            end
+        end)
+
+        ToolkitState.connect(UserInputService.InputChanged, function(input)
+            if not dragging or genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            local cur = Vector2.new(input.Position.X, input.Position.Y)
+            local delta = cur - dragStart
+            if not dragMoved and delta.Magnitude >= 4 then
+                dragMoved = true
+            end
+            if dragMoved then
+                local cam = workspace.CurrentCamera
+                local vp = if cam then cam.ViewportSize else Vector2.new(1920, 1080)
+                local w = math.max(card.AbsoluteSize.X, 1)
+                local h = math.max(card.AbsoluteSize.Y, 1)
+                local nextX = math.clamp(math.round(startAbsPos.X + delta.X), 4, math.max(4, vp.X - w - 4))
+                local nextY = math.clamp(math.round(startAbsPos.Y + delta.Y), 4, math.max(4, vp.Y - h - 4))
+                card.Position = UDim2.fromOffset(nextX, nextY)
+            end
+        end)
+
+        ToolkitState.connect(UserInputService.InputEnded, function(input)
+            if not dragging or genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+                return
+            end
+            dragging = false
+            if dragMoved then
+                dragMoved = false
+                Settings.StunImmunityHudPos = {
+                    XScale = card.Position.X.Scale,
+                    XOffset = card.Position.X.Offset,
+                    YScale = card.Position.Y.Scale,
+                    YOffset = card.Position.Y.Offset,
+                }
+                saveSettingsToDisk(false)
+            end
+        end)
+    end
+
+    local previewActive = false
+    local tracker = {
+        Killer = nil,
+        WasStunned = false,
+        ImmunityStart = 0,
+        ImmuneUntil = 0,
+        TotalDuration = 9,
+        Sentinels = 1,
+    }
+
+    local function resetTracker()
+        tracker.Killer = nil
+        tracker.WasStunned = false
+        tracker.ImmunityStart = 0
+        tracker.ImmuneUntil = 0
+        tracker.TotalDuration = 9
+        tracker.Sentinels = 1
+    end
+
+    local function setAccentColor(col)
+        if stroke then
+            stroke.Color = col
+        end
+        if iconDot then
+            iconDot.BackgroundColor3 = col
+        end
+        if fillBar then
+            fillBar.BackgroundColor3 = col
+        end
+    end
+
+    local function formatSentinelLabel(n)
+        if n == 1 then
+            return "1 Sentinel"
+        end
+        return tostring(n) .. " Sentinels"
+    end
+
+    local function updatePopup()
+        if not card then
+            return
+        end
+        local enabled = Settings.StunImmunityHudEnabled ~= false
+        local now = os.clock()
+        local killer = getActiveRealKiller()
+
+        if killer ~= tracker.Killer then
+            resetTracker()
+            tracker.Killer = killer
+        end
+
+        if killer then
+            local killerHum = killer:FindFirstChildOfClass("Humanoid")
+            if not killerHum or killerHum.Health <= 0 then
+                resetTracker()
+                killer = nil
+            end
+        end
+
+        if killer then
+            local isStunned = killer:GetAttribute("Stunned") == true
+            local hasStunDisabled = isTruthyStackableAttr(killer:GetAttribute("StunnedDisabled"))
+            local mapFolder = workspace:FindFirstChild("Map")
+            local ingame = mapFolder and mapFolder:FindFirstChild("Ingame")
+            local hasVfx = ingame ~= nil and ingame:FindFirstChild(killer.Name .. "StunProtectionVFX") ~= nil
+
+            if isStunned then
+                tracker.WasStunned = true
+                tracker.Sentinels = countLivingSentinels()
+                tracker.TotalDuration = 6 + tracker.Sentinels * 3
+                tracker.ImmunityStart = 0
+                tracker.ImmuneUntil = 0
+            elseif tracker.WasStunned then
+                -- Exact moment Stunned:Removed() fires and starts task.delay(6 + Sentinels * 3 + Resonance/2)
+                tracker.WasStunned = false
+                tracker.Sentinels = countLivingSentinels()
+                tracker.TotalDuration = 6 + tracker.Sentinels * 3
+                tracker.ImmunityStart = now
+                tracker.ImmuneUntil = now + tracker.TotalDuration
+            elseif tracker.ImmuneUntil == 0 and hasVfx and hasStunDisabled and killer:GetAttribute("StunnedImmunityHidden") == nil then
+                -- Joined / reloaded while StunProtectionVFX was already active
+                tracker.Sentinels = countLivingSentinels()
+                tracker.TotalDuration = 6 + tracker.Sentinels * 3
+                tracker.ImmunityStart = now
+                tracker.ImmuneUntil = now + tracker.TotalDuration
+            elseif tracker.ImmuneUntil > 0 then
+                if (now - tracker.ImmunityStart) >= 0.35 and not hasStunDisabled and not hasVfx then
+                    tracker.ImmunityStart = 0
+                    tracker.ImmuneUntil = 0
+                elseif now > (tracker.ImmuneUntil + 15) then
+                    tracker.ImmunityStart = 0
+                    tracker.ImmuneUntil = 0
+                end
+            end
+        end
+
+        if not enabled and not previewActive then
+            card.Visible = false
+            return
+        end
+
+        if killer and tracker.WasStunned then
+            card.Visible = true
+            setAccentColor(Color3.fromRGB(255, 188, 66))
+            titleLabel.Text = string.format("Stunned · Immune %.1fs", tracker.TotalDuration)
+            subLabel.Text = formatSentinelLabel(tracker.Sentinels)
+            fillBar.Size = UDim2.new(1, 0, 1, 0)
+            return
+        end
+
+        if killer and tracker.ImmuneUntil > 0 then
+            local rem = tracker.ImmuneUntil - now
+            if rem > 0 then
+                card.Visible = true
+                setAccentColor(Color3.fromRGB(78, 200, 255))
+                titleLabel.Text = string.format("Stun Immunity: %.1fs", rem)
+                subLabel.Text = formatSentinelLabel(tracker.Sentinels)
+                local frac = math.clamp(rem / math.max(tracker.TotalDuration, 0.1), 0, 1)
+                fillBar.Size = UDim2.new(frac, 0, 1, 0)
+                return
+            elseif isTruthyStackableAttr(killer:GetAttribute("StunnedDisabled")) then
+                card.Visible = true
+                setAccentColor(Color3.fromRGB(255, 188, 66))
+                titleLabel.Text = "Stun Immunity: Bonus"
+                subLabel.Text = formatSentinelLabel(tracker.Sentinels)
+                fillBar.Size = UDim2.new(0.08, 0, 1, 0)
+                return
+            else
+                tracker.ImmunityStart = 0
+                tracker.ImmuneUntil = 0
+            end
+        end
+
+        if previewActive then
+            local sCount = countLivingSentinels()
+            local previewDur = 6 + sCount * 3
+            card.Visible = true
+            setAccentColor(Color3.fromRGB(78, 200, 255))
+            titleLabel.Text = string.format("Stun Immunity: %.1fs", previewDur)
+            subLabel.Text = formatSentinelLabel(sCount) .. " (Drag)"
+            fillBar.Size = UDim2.new(0.75, 0, 1, 0)
+            return
+        end
+
+        card.Visible = false
+    end
+
+    ToolkitState.connect(RunService.RenderStepped, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        updatePopup()
+    end)
+
+    ToolkitState.stunImmunityHud = {
+        update = updatePopup,
+        setPreview = function(val)
+            previewActive = val == true
+            updatePopup()
+        end,
+        resetPos = function()
+            if card then
+                card.Position = DEFAULT_STUN_POS
+            end
+        end,
+        destroy = function()
+            if screenGui then
+                pcall(function()
+                    screenGui:Destroy()
+                end)
+                screenGui = nil
+                card = nil
+            end
+            cleanupStunHudByName("__ForsakenToolkitStunHud")
+        end,
+    }
+end)()
+
 ToolkitState.connect(KillersFolder.ChildAdded, function()
     gwHud.Update()
     noliParry.updateHuds()
@@ -9438,6 +9921,9 @@ Library:OnUnload(function()
     restoreLegacyAppearance()
     gwHud.Destroy()
     noliParry.destroyHuds()
+    if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.destroy) == "function" then
+        ToolkitState.stunImmunityHud.destroy()
+    end
 end)
 
 ToolkitState.onCleanup(function()
@@ -9451,6 +9937,9 @@ ToolkitState.onCleanup(function()
     restoreLegacyAppearance()
     gwHud.Destroy()
     noliParry.destroyHuds()
+    if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.destroy) == "function" then
+        ToolkitState.stunImmunityHud.destroy()
+    end
     runElevated(function()
         if not Library.Unloaded then
             Library:Unload()
