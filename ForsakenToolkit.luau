@@ -22,6 +22,75 @@ local VALID_IGNORE_LABELS = {
     Chance = true,
 }
 
+local STATUS_EFFECT_DEFS = {
+    -- Buffs
+    { Key = "Speed",         Short = "Spd",    Full = "Speed",         Color = { R = 85,  G = 230, B = 255 }, Order = 1  },
+    { Key = "Resistance",    Short = "Res",    Full = "Resistance",    Color = { R = 115, G = 185, B = 255 }, Order = 2  },
+    { Key = "Strength",      Short = "Str",    Full = "Strength",      Color = { R = 255, G = 175, B = 70  }, Order = 3  },
+    { Key = "Haste",         Short = "Haste",  Full = "Haste",         Color = { R = 140, G = 255, B = 110 }, Order = 4  },
+    { Key = "Regeneration",  Short = "Regen",  Full = "Regeneration",  Color = { R = 95,  G = 245, B = 140 }, Order = 5  },
+    { Key = "Slateskin",     Short = "Slate",  Full = "Slateskin",     Color = { R = 205, G = 215, B = 230 }, Order = 6  },
+    { Key = "Purified",      Short = "Pure",   Full = "Purified",      Color = { R = 255, G = 245, B = 180 }, Order = 7  },
+    { Key = "Undetectable",  Short = "Undet",  Full = "Undetectable",  Color = { R = 190, G = 165, B = 255 }, Order = 8  },
+    { Key = "Invisibility",  Short = "Invis",  Full = "Invisibility",  Color = { R = 185, G = 200, B = 255 }, Order = 9  },
+    -- Debuffs
+    { Key = "Stunned",       Short = "Stun",   Full = "Stunned",       Color = { R = 255, G = 85,  B = 95  }, Order = 10 },
+    { Key = "Helpless",      Short = "Help",   Full = "Helpless",      Color = { R = 255, G = 95,  B = 110 }, Order = 11 },
+    { Key = "Slowness",      Short = "Slow",   Full = "Slowness",      Color = { R = 255, G = 210, B = 80  }, Order = 12 },
+    { Key = "Weakness",      Short = "Weak",   Full = "Weakness",      Color = { R = 255, G = 115, B = 155 }, Order = 13 },
+    { Key = "Vulnerable",    Short = "Vuln",   Full = "Vulnerable",    Color = { R = 255, G = 95,  B = 175 }, Order = 14 },
+    { Key = "Resonance",     Short = "Reson",  Full = "Resonance",     Color = { R = 220, G = 115, B = 255 }, Order = 15 },
+    { Key = "Burning",       Short = "Burn",   Full = "Burning",       Color = { R = 255, G = 130, B = 50  }, Order = 16 },
+    { Key = "Bleeding",      Short = "Bleed",  Full = "Bleeding",      Color = { R = 245, G = 65,  B = 85  }, Order = 17 },
+    { Key = "Hemmorhage",    Short = "Hemo",   Full = "Hemorrhage",    Color = { R = 235, G = 50,  B = 75  }, Order = 18 },
+    { Key = "Poisoned",      Short = "Pois",   Full = "Poisoned",      Color = { R = 150, G = 235, B = 70  }, Order = 19 },
+    { Key = "Corrupted",     Short = "Corr",   Full = "Corrupted",     Color = { R = 205, G = 95,  B = 255 }, Order = 20 },
+    { Key = "Subspaced",     Short = "Subsp",  Full = "Subspaced",     Color = { R = 235, G = 100, B = 255 }, Order = 21 },
+    { Key = "Creatures",     Short = "Bats",   Full = "Creatures",     Color = { R = 255, G = 100, B = 130 }, Order = 22 },
+    { Key = "Glitched",      Short = "Glitch", Full = "Glitched",      Color = { R = 130, G = 255, B = 185 }, Order = 23 },
+    { Key = "Atropa",        Short = "Atropa", Full = "Atropa",        Color = { R = 215, G = 75,  B = 255 }, Order = 24 },
+    { Key = "Frozen",        Short = "Froze",  Full = "Frozen",        Color = { R = 130, G = 225, B = 255 }, Order = 25 },
+    { Key = "Oblivious",     Short = "Obliv",  Full = "Oblivious",     Color = { R = 215, G = 185, B = 255 }, Order = 26 },
+    { Key = "Blindness",     Short = "Blind",  Full = "Blindness",     Color = { R = 180, G = 180, B = 200 }, Order = 27 },
+    { Key = "Hallucination", Short = "Halluc", Full = "Hallucination", Color = { R = 200, G = 120, B = 255 }, Order = 28 },
+    { Key = "Confusion",     Short = "Conf",   Full = "Confusion",     Color = { R = 240, G = 175, B = 110 }, Order = 29 },
+    { Key = "Exhausted",     Short = "Exh",    Full = "Exhausted",     Color = { R = 230, G = 195, B = 125 }, Order = 30 },
+    { Key = "Nausea",        Short = "Naus",   Full = "Nausea",        Color = { R = 165, G = 225, B = 110 }, Order = 31 },
+}
+
+local STATUS_EFFECT_BY_KEY = {}
+local STATUS_EFFECT_DISPLAY_OPTIONS = {}
+local STATUS_DISPLAY_TO_KEY = {}
+for _, def in ipairs(STATUS_EFFECT_DEFS) do
+    STATUS_EFFECT_BY_KEY[def.Key] = def
+    table.insert(STATUS_EFFECT_DISPLAY_OPTIONS, def.Full)
+    STATUS_DISPLAY_TO_KEY[def.Full] = def.Key
+    STATUS_DISPLAY_TO_KEY[def.Key] = def.Key
+end
+
+local function makeDefaultVisibleEffects()
+    local map = {}
+    for _, def in ipairs(STATUS_EFFECT_DEFS) do
+        map[def.Key] = true
+    end
+    return map
+end
+
+local function sanitizeVisibleEffects(raw)
+    if type(raw) ~= "table" then
+        return makeDefaultVisibleEffects()
+    end
+    local out = {}
+    for _, def in ipairs(STATUS_EFFECT_DEFS) do
+        local v = raw[def.Key]
+        if v == nil then
+            v = raw[def.Full]
+        end
+        out[def.Key] = (v == true)
+    end
+    return out
+end
+
 local GASHING_WOUND_TARGET_OPTIONS = { "Two Time", "Guest", "Veeronica" }
 local DEFAULT_GASHING_WOUND_PROFILES = {
     ["Two Time"] = {
@@ -656,9 +725,12 @@ if type(Settings) ~= "table" then
         StunImmunityHudScale = 87,
         StunImmunityHudPos = nil,
         BloxyColaWarningEnabled = true,
-        BloxyColaWarningScale = 82,
-        BloxyColaHeightOffset = 4.6,
-        BloxyColaMaxDistance = 127,
+        BloxyColaWarningScale = 107,
+        BloxyColaDistanceScaling = 150,
+        BloxyColaCloseShrink = 61,
+        BloxyColaCloseShrinkRange = 66,
+        BloxyColaHeightOffset = -1.0,
+        BloxyColaMaxDistance = 103,
         AbilityEspEnabled = true,
         AbilityEspShowSurvivors = true,
         AbilityEspShowKillers = true,
@@ -666,13 +738,31 @@ if type(Settings) ~= "table" then
         AbilityEspShowTimer = true,
         AbilityEspShowName = true,
         AbilityEspHideSelf = true,
-        AbilityEspIconSize = 56,
-        AbilityEspHeightOffset = 4.0,
-        AbilityEspMaxDistance = 180,
-        AbilityEspTimerSize = 18,
+        AbilityEspIconSize = 94,
+        AbilityEspDistanceScaling = 85,
+        AbilityEspCloseShrink = 64,
+        AbilityEspCloseShrinkRange = 120,
+        AbilityEspHeightOffset = 2.3,
+        AbilityEspMaxDistance = 150,
+        AbilityEspTimerSize = 42,
         AbilityEspTimerColor = { R = 255, G = 224, B = 90 },
-        AbilityEspNameSize = 16,
+        AbilityEspNameSize = 46,
         AbilityEspNameColor = { R = 115, G = 235, B = 255 },
+        StatusEspEnabled = true,
+        StatusEspShowSurvivors = true,
+        StatusEspShowKillers = true,
+        StatusEspHideSelf = true,
+        StatusEspVisibleEffects = makeDefaultVisibleEffects(),
+        StatusEspTextSize = 16,
+        StatusEspShowTimer = true,
+        StatusEspTimerSize = 15,
+        StatusEspShowBar = true,
+        StatusEspDistanceScaling = 13,
+        StatusEspCloseShrink = 21,
+        StatusEspCloseShrinkRange = 151,
+        StatusEspStackGap = 0,
+        StatusEspHeightOffset = 7.1,
+        StatusEspMaxDistance = 87,
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
         GUIKeybind = "RightControl",
     }
@@ -810,16 +900,85 @@ if type(Settings) ~= "table" then
             Settings.AbilityEspMaxDistance = math.clamp(math.round(tonumber(saved.AbilityEspMaxDistance) :: number), 25, 300)
         end
         if tonumber(saved.AbilityEspTimerSize) ~= nil then
-            Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(saved.AbilityEspTimerSize) :: number), 6, 32)
+            Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(saved.AbilityEspTimerSize) :: number), 0, 72)
         end
         if saved.AbilityEspTimerColor ~= nil then
             Settings.AbilityEspTimerColor = gwHud.sanitizeColor(saved.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
         end
         if tonumber(saved.AbilityEspNameSize) ~= nil then
-            Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(saved.AbilityEspNameSize) :: number), 6, 28)
+            Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(saved.AbilityEspNameSize) :: number), 0, 72)
         end
         if saved.AbilityEspNameColor ~= nil then
             Settings.AbilityEspNameColor = gwHud.sanitizeColor(saved.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
+        end
+        if type(saved.StatusEspEnabled) == "boolean" then
+            Settings.StatusEspEnabled = saved.StatusEspEnabled
+        end
+        if tonumber(saved.BloxyColaDistanceScaling) ~= nil then
+            Settings.BloxyColaDistanceScaling = math.clamp(math.round(tonumber(saved.BloxyColaDistanceScaling) :: number), 0, 150)
+        elseif tonumber(saved.EspDistanceScaling) ~= nil then
+            Settings.BloxyColaDistanceScaling = math.clamp(math.round(tonumber(saved.EspDistanceScaling) :: number), 0, 150)
+        end
+        if tonumber(saved.BloxyColaCloseShrink) ~= nil then
+            Settings.BloxyColaCloseShrink = math.clamp(math.round(tonumber(saved.BloxyColaCloseShrink) :: number), 0, 200)
+        end
+        if tonumber(saved.BloxyColaCloseShrinkRange) ~= nil then
+            Settings.BloxyColaCloseShrinkRange = math.clamp(math.round(tonumber(saved.BloxyColaCloseShrinkRange) :: number), 10, 300)
+        end
+        if tonumber(saved.AbilityEspDistanceScaling) ~= nil then
+            Settings.AbilityEspDistanceScaling = math.clamp(math.round(tonumber(saved.AbilityEspDistanceScaling) :: number), 0, 150)
+        elseif tonumber(saved.EspDistanceScaling) ~= nil then
+            Settings.AbilityEspDistanceScaling = math.clamp(math.round(tonumber(saved.EspDistanceScaling) :: number), 0, 150)
+        end
+        if tonumber(saved.AbilityEspCloseShrink) ~= nil then
+            Settings.AbilityEspCloseShrink = math.clamp(math.round(tonumber(saved.AbilityEspCloseShrink) :: number), 0, 200)
+        end
+        if tonumber(saved.AbilityEspCloseShrinkRange) ~= nil then
+            Settings.AbilityEspCloseShrinkRange = math.clamp(math.round(tonumber(saved.AbilityEspCloseShrinkRange) :: number), 10, 300)
+        end
+        if tonumber(saved.StatusEspDistanceScaling) ~= nil then
+            Settings.StatusEspDistanceScaling = math.clamp(math.round(tonumber(saved.StatusEspDistanceScaling) :: number), 0, 150)
+        elseif tonumber(saved.EspDistanceScaling) ~= nil then
+            Settings.StatusEspDistanceScaling = math.clamp(math.round(tonumber(saved.EspDistanceScaling) :: number), 0, 150)
+        end
+        if tonumber(saved.StatusEspCloseShrink) ~= nil then
+            Settings.StatusEspCloseShrink = math.clamp(math.round(tonumber(saved.StatusEspCloseShrink) :: number), 0, 200)
+        end
+        if tonumber(saved.StatusEspCloseShrinkRange) ~= nil then
+            Settings.StatusEspCloseShrinkRange = math.clamp(math.round(tonumber(saved.StatusEspCloseShrinkRange) :: number), 10, 300)
+        end
+        if type(saved.StatusEspShowSurvivors) == "boolean" then
+            Settings.StatusEspShowSurvivors = saved.StatusEspShowSurvivors
+        end
+        if type(saved.StatusEspShowKillers) == "boolean" then
+            Settings.StatusEspShowKillers = saved.StatusEspShowKillers
+        end
+        if type(saved.StatusEspHideSelf) == "boolean" then
+            Settings.StatusEspHideSelf = saved.StatusEspHideSelf
+        end
+        if type(saved.StatusEspVisibleEffects) == "table" then
+            Settings.StatusEspVisibleEffects = sanitizeVisibleEffects(saved.StatusEspVisibleEffects)
+        end
+        if tonumber(saved.StatusEspTextSize) ~= nil then
+            Settings.StatusEspTextSize = math.clamp(math.round(tonumber(saved.StatusEspTextSize) :: number), 0, 72)
+        end
+        if type(saved.StatusEspShowTimer) == "boolean" then
+            Settings.StatusEspShowTimer = saved.StatusEspShowTimer
+        end
+        if tonumber(saved.StatusEspTimerSize) ~= nil then
+            Settings.StatusEspTimerSize = math.clamp(math.round(tonumber(saved.StatusEspTimerSize) :: number), 0, 72)
+        end
+        if type(saved.StatusEspShowBar) == "boolean" then
+            Settings.StatusEspShowBar = saved.StatusEspShowBar
+        end
+        if tonumber(saved.StatusEspStackGap) ~= nil then
+            Settings.StatusEspStackGap = math.clamp(math.round(tonumber(saved.StatusEspStackGap) :: number), 0, 40)
+        end
+        if tonumber(saved.StatusEspHeightOffset) ~= nil then
+            Settings.StatusEspHeightOffset = math.clamp(math.round((tonumber(saved.StatusEspHeightOffset) :: number) * 10) / 10, -1, 12)
+        end
+        if tonumber(saved.StatusEspMaxDistance) ~= nil then
+            Settings.StatusEspMaxDistance = math.clamp(math.round(tonumber(saved.StatusEspMaxDistance) :: number), 25, 300)
         end
         if type(saved.LegacyTwoTime) == "boolean" then
             Settings.LegacyTwoTime = saved.LegacyTwoTime
@@ -893,10 +1052,10 @@ Settings.StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos)
 if type(Settings.BloxyColaWarningEnabled) ~= "boolean" then
     Settings.BloxyColaWarningEnabled = true
 end
-Settings.BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 82), 40, 150)
-Settings.BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or 4.6) * 10) / 10, -1, 10)
+Settings.BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 107), 40, 150)
+Settings.BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or -1.0) * 10) / 10, -1, 10)
 Settings.BloxyColaCompactWarning = nil
-Settings.BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 127), 25, 300)
+Settings.BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 103), 25, 300)
 if type(Settings.AbilityEspEnabled) ~= "boolean" then
     Settings.AbilityEspEnabled = true
 end
@@ -918,15 +1077,63 @@ end
 if type(Settings.AbilityEspHideSelf) ~= "boolean" then
     Settings.AbilityEspHideSelf = true
 end
-Settings.AbilityEspIconSize = if (tonumber(Settings.AbilityEspIconSize) or 56) > 120
-    then 56
-    else math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 56), 24, 120)
-Settings.AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 4.0) * 10) / 10, -1, 10)
-Settings.AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300)
-Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 6, 32)
+Settings.AbilityEspIconSize = if (tonumber(Settings.AbilityEspIconSize) or 94) > 120
+    then 94
+    else math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 94), 24, 120)
+Settings.AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 2.3) * 10) / 10, -1, 10)
+Settings.AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 150), 25, 300)
+Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 42), 0, 72)
 Settings.AbilityEspTimerColor = gwHud.sanitizeColor(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
-Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 6, 28)
+Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 46), 0, 72)
 Settings.AbilityEspNameColor = gwHud.sanitizeColor(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
+if type(Settings.StatusEspEnabled) ~= "boolean" then
+    Settings.StatusEspEnabled = true
+end
+if type(Settings.StatusEspShowSurvivors) ~= "boolean" then
+    Settings.StatusEspShowSurvivors = true
+end
+if type(Settings.StatusEspShowKillers) ~= "boolean" then
+    Settings.StatusEspShowKillers = true
+end
+if type(Settings.StatusEspHideSelf) ~= "boolean" then
+    Settings.StatusEspHideSelf = true
+end
+Settings.BloxyColaDistanceScaling = math.clamp(math.round(tonumber(Settings.BloxyColaDistanceScaling) or 150), 0, 150)
+Settings.BloxyColaCloseShrink = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrink) or 61), 0, 200)
+Settings.BloxyColaCloseShrinkRange = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrinkRange) or 66), 10, 300)
+Settings.AbilityEspDistanceScaling = math.clamp(math.round(tonumber(Settings.AbilityEspDistanceScaling) or 85), 0, 150)
+Settings.AbilityEspCloseShrink = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrink) or 64), 0, 200)
+Settings.AbilityEspCloseShrinkRange = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrinkRange) or 120), 10, 300)
+Settings.StatusEspDistanceScaling = math.clamp(math.round(tonumber(Settings.StatusEspDistanceScaling) or 13), 0, 150)
+Settings.StatusEspCloseShrink = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrink) or 21), 0, 200)
+Settings.StatusEspCloseShrinkRange = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrinkRange) or 151), 10, 300)
+Settings.EspDistanceScaling = nil
+Settings.StatusEspVisibleEffects = sanitizeVisibleEffects(Settings.StatusEspVisibleEffects)
+Settings.StatusEspTextSize = math.clamp(math.round(tonumber(Settings.StatusEspTextSize) or 16), 0, 72)
+if type(Settings.StatusEspShowTimer) ~= "boolean" then
+    Settings.StatusEspShowTimer = true
+end
+Settings.StatusEspTimerSize = math.clamp(math.round(tonumber(Settings.StatusEspTimerSize) or 15), 0, 72)
+if type(Settings.StatusEspShowBar) ~= "boolean" then
+    Settings.StatusEspShowBar = true
+end
+Settings.StatusEspStackGap = math.clamp(math.round(tonumber(Settings.StatusEspStackGap) or 0), 0, 40)
+Settings.StatusEspHeightOffset = math.clamp(math.round((tonumber(Settings.StatusEspHeightOffset) or 7.1) * 10) / 10, -1, 12)
+Settings.StatusEspMaxDistance = math.clamp(math.round(tonumber(Settings.StatusEspMaxDistance) or 87), 25, 300)
+Settings.StatusEspNameStyle = nil
+Settings.StatusEspUseCustomNameColor = nil
+Settings.StatusEspCustomNameColor = nil
+Settings.StatusEspTimerColor = nil
+Settings.StatusEspUseCustomBarColor = nil
+Settings.StatusEspCustomBarColor = nil
+Settings.StatusEspUseCustomBorderColor = nil
+Settings.StatusEspCustomBorderColor = nil
+Settings.StatusEspBorderThickness = nil
+Settings.StatusEspBgColor = nil
+Settings.StatusEspBgOpacity = nil
+Settings.StatusEspCornerRadius = nil
+Settings.StatusEspCustomNames = nil
+Settings.StatusEspCustomColors = nil
 Settings.AbilityEspShadeOpacity = nil
 Settings.GuestReverseChargeHudPos = nil
 Settings.GuestReverseChargeEnabled = nil
@@ -982,9 +1189,12 @@ local function buildConfigSnapshot()
         StunImmunityHudScale = math.clamp(math.round(tonumber(Settings.StunImmunityHudScale) or 87), 50, 150),
         StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos),
         BloxyColaWarningEnabled = Settings.BloxyColaWarningEnabled == true,
-        BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 82), 40, 150),
-        BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or 4.6) * 10) / 10, -1, 10),
-        BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 127), 25, 300),
+        BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 107), 40, 150),
+        BloxyColaDistanceScaling = math.clamp(math.round(tonumber(Settings.BloxyColaDistanceScaling) or 150), 0, 150),
+        BloxyColaCloseShrink = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrink) or 61), 0, 200),
+        BloxyColaCloseShrinkRange = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrinkRange) or 66), 10, 300),
+        BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or -1.0) * 10) / 10, -1, 10),
+        BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 103), 25, 300),
         AbilityEspEnabled = Settings.AbilityEspEnabled == true,
         AbilityEspShowSurvivors = Settings.AbilityEspShowSurvivors == true,
         AbilityEspShowKillers = Settings.AbilityEspShowKillers == true,
@@ -992,13 +1202,31 @@ local function buildConfigSnapshot()
         AbilityEspShowTimer = Settings.AbilityEspShowTimer == true,
         AbilityEspShowName = Settings.AbilityEspShowName == true,
         AbilityEspHideSelf = Settings.AbilityEspHideSelf == true,
-        AbilityEspIconSize = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 56), 24, 120),
-        AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 4.0) * 10) / 10, -1, 10),
-        AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300),
-        AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 6, 32),
+        AbilityEspIconSize = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 94), 24, 120),
+        AbilityEspDistanceScaling = math.clamp(math.round(tonumber(Settings.AbilityEspDistanceScaling) or 85), 0, 150),
+        AbilityEspCloseShrink = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrink) or 64), 0, 200),
+        AbilityEspCloseShrinkRange = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrinkRange) or 120), 10, 300),
+        AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 2.3) * 10) / 10, -1, 10),
+        AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 150), 25, 300),
+        AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 42), 0, 72),
         AbilityEspTimerColor = gwHud.sanitizeColor(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 }),
-        AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 6, 28),
+        AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 46), 0, 72),
         AbilityEspNameColor = gwHud.sanitizeColor(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 }),
+        StatusEspEnabled = Settings.StatusEspEnabled == true,
+        StatusEspShowSurvivors = Settings.StatusEspShowSurvivors == true,
+        StatusEspShowKillers = Settings.StatusEspShowKillers == true,
+        StatusEspHideSelf = Settings.StatusEspHideSelf == true,
+        StatusEspVisibleEffects = sanitizeVisibleEffects(Settings.StatusEspVisibleEffects),
+        StatusEspTextSize = math.clamp(math.round(tonumber(Settings.StatusEspTextSize) or 16), 0, 72),
+        StatusEspShowTimer = Settings.StatusEspShowTimer ~= false,
+        StatusEspTimerSize = math.clamp(math.round(tonumber(Settings.StatusEspTimerSize) or 15), 0, 72),
+        StatusEspShowBar = Settings.StatusEspShowBar ~= false,
+        StatusEspDistanceScaling = math.clamp(math.round(tonumber(Settings.StatusEspDistanceScaling) or 13), 0, 150),
+        StatusEspCloseShrink = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrink) or 21), 0, 200),
+        StatusEspCloseShrinkRange = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrinkRange) or 151), 10, 300),
+        StatusEspStackGap = math.clamp(math.round(tonumber(Settings.StatusEspStackGap) or 0), 0, 40),
+        StatusEspHeightOffset = math.clamp(math.round((tonumber(Settings.StatusEspHeightOffset) or 7.1) * 10) / 10, -1, 12),
+        StatusEspMaxDistance = math.clamp(math.round(tonumber(Settings.StatusEspMaxDistance) or 87), 25, 300),
         LegacyTwoTime = Settings.LegacyTwoTime == true,
         GUIKeybind = Settings.GUIKeybind,
     }
@@ -1098,7 +1326,50 @@ else
         onCleanup = function(fn)
             table.insert(cleanups, fn)
         end,
+        espStack = {},
     }
+end
+
+local function getEspStudsPerPixel(cam, worldPos)
+    if not cam then
+        return 0.02
+    end
+    local cf = cam.CFrame
+    local depth = (worldPos - cf.Position):Dot(cf.LookVector)
+    if depth < 1.5 then
+        depth = math.max(1.5, (worldPos - cf.Position).Magnitude)
+    end
+    local vpH = math.max(1, cam.ViewportSize.Y)
+    local fovRad = math.rad(math.clamp(cam.FieldOfView, 10, 140))
+    return (2 * depth * math.tan(fovRad * 0.5)) / vpH
+end
+
+local function getEspWorldScale(cam, worldPos, farPct, closePct, closeRangeStuds)
+    if not cam then
+        return 1.0
+    end
+    local farVal = math.clamp(tonumber(farPct) or 100, 0, 150)
+    local closeVal = math.clamp(tonumber(closePct) or 0, 0, 200)
+    local closeRange = math.clamp(tonumber(closeRangeStuds) or 45, 10, 300)
+    if farVal <= 0 and closeVal <= 0 then
+        return 1.0
+    end
+    local cf = cam.CFrame
+    local depth = (worldPos - cf.Position):Dot(cf.LookVector)
+    if depth < 1.5 then
+        depth = math.max(1.5, (worldPos - cf.Position).Magnitude)
+    end
+    local farStrength = farVal / 100
+    local baseScale = math.clamp((28 / math.max(depth, 8)) ^ farStrength, 0.14, 2.2)
+    -- Outside Close Shrink Range (or Close Shrink = 0%): use Distance Scaling curve directly
+    if closeVal <= 0 or depth >= closeRange then
+        return baseScale
+    end
+    -- Inside Close Shrink Range: seamlessly shrinks more as you walk closer to the player (never jumps or grows past baseScale!)
+    local t = math.clamp((closeRange - depth) / closeRange, 0, 1)
+    local shrinkTarget = math.min(baseScale, 1.0) * (1.0 - t * 0.78)
+    local c = closeVal / 100
+    return math.clamp(baseScale * ((shrinkTarget / baseScale) ^ c), 0.10, 2.2)
 end
 
 local getIdentity = (getfenv() :: any).getthreadidentity
@@ -2940,6 +3211,57 @@ end)()
         end,
     })
 
+    WarningGroup:AddSlider("BloxyColaDistanceScalingSlider", {
+        Text = "Distance Scaling",
+        Tooltip = "Controls how much the Bloxy Cola warning shrinks when far away (0% = constant size, 100% = full 3D perspective, 150% = stronger).",
+        Default = math.clamp(math.round(tonumber(Settings.BloxyColaDistanceScaling) or 100), 0, 150),
+        Min = 0,
+        Max = 150,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.BloxyColaDistanceScaling = math.clamp(math.round(value), 0, 150)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    WarningGroup:AddSlider("BloxyColaCloseShrinkSlider", {
+        Text = "Close Shrink",
+        Tooltip = "Shrinks the Bloxy Cola warning when you walk within Close Shrink Range (0% = off, up to 200%).",
+        Default = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrink) or 0), 0, 200),
+        Min = 0,
+        Max = 200,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.BloxyColaCloseShrink = math.clamp(math.round(value), 0, 200)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    WarningGroup:AddSlider("BloxyColaCloseShrinkRangeSlider", {
+        Text = "Close Shrink Range",
+        Tooltip = "Distance in studs where Close Shrink starts shrinking the Bloxy Cola warning as you walk closer.",
+        Default = math.clamp(math.round(tonumber(Settings.BloxyColaCloseShrinkRange) or 45), 10, 300),
+        Min = 10,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.BloxyColaCloseShrinkRange = math.clamp(math.round(value), 10, 300)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
     WarningGroup:AddSlider("BloxyColaHeightSlider", {
         Text = "Warning Height",
         Tooltip = "Moves the Bloxy Cola warning up or down above the survivor's head (increase to clear other ESP).",
@@ -3060,6 +3382,241 @@ end)()
 end)()
 
 ;(function()
+    local StatusEspGroup = Tabs.Visuals:AddLeftGroupbox("Status Effects ESP", "sparkles")
+
+    local function refreshStatusEspUi()
+        if type(ToolkitState.statusEsp) == "table" and type(ToolkitState.statusEsp.updateAll) == "function" then
+            ToolkitState.statusEsp.updateAll()
+        end
+    end
+
+    StatusEspGroup:AddToggle("StatusEspEnabledToggle", {
+        Text = "Enable Status Effects ESP",
+        Tooltip = "Shows active status effects with their exact level (e.g. Spd 2, Res 1, Slow 3) cleanly stacked above abilities.",
+        Default = Settings.StatusEspEnabled ~= false,
+        Callback = function(value)
+            Settings.StatusEspEnabled = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddToggle("StatusEspShowSurvivorsToggle", {
+        Text = "Show Survivors",
+        Tooltip = "Shows overhead status effect tags above Survivors.",
+        Default = Settings.StatusEspShowSurvivors ~= false,
+        Callback = function(value)
+            Settings.StatusEspShowSurvivors = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddToggle("StatusEspShowKillersToggle", {
+        Text = "Show Killers",
+        Tooltip = "Shows overhead status effect tags above Killers.",
+        Default = Settings.StatusEspShowKillers ~= false,
+        Callback = function(value)
+            Settings.StatusEspShowKillers = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddToggle("StatusEspHideSelfToggle", {
+        Text = "Hide Self",
+        Tooltip = "Hides overhead Status Effects ESP above your own character.",
+        Default = Settings.StatusEspHideSelf ~= false,
+        Callback = function(value)
+            Settings.StatusEspHideSelf = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    local isSyncingVisibleDropdown = true
+    StatusEspGroup:AddDropdown("StatusEspVisibleDropdown", {
+        Values = STATUS_EFFECT_DISPLAY_OPTIONS,
+        Multi = true,
+        Searchable = true,
+        Text = "Visible Effects",
+        Tooltip = "Choose which status effects are visible overhead. Unchecked effects are hidden.",
+        Callback = function(selected)
+            if isSyncingVisibleDropdown then
+                return
+            end
+            if type(selected) == "table" then
+                local nextMap = {}
+                for _, def in ipairs(STATUS_EFFECT_DEFS) do
+                    nextMap[def.Key] = (selected[def.Full] == true)
+                end
+                Settings.StatusEspVisibleEffects = nextMap
+                refreshStatusEspUi()
+                saveSettingsToDisk(false)
+            end
+        end,
+    })
+    do
+        local initVis = {}
+        local visMap = sanitizeVisibleEffects(Settings.StatusEspVisibleEffects)
+        for _, def in ipairs(STATUS_EFFECT_DEFS) do
+            if visMap[def.Key] then
+                initVis[def.Full] = true
+            end
+        end
+        Options.StatusEspVisibleDropdown:SetValue(initVis)
+        isSyncingVisibleDropdown = false
+    end
+
+    StatusEspGroup:AddButton({
+        Text = "Show All Effects",
+        Tooltip = "Re-enables every status effect in the Visible Effects dropdown.",
+        Func = function()
+            Settings.StatusEspVisibleEffects = makeDefaultVisibleEffects()
+            isSyncingVisibleDropdown = true
+            local allMap = {}
+            for _, def in ipairs(STATUS_EFFECT_DEFS) do
+                allMap[def.Full] = true
+            end
+            if Options.StatusEspVisibleDropdown then
+                Options.StatusEspVisibleDropdown:SetValue(allMap)
+            end
+            isSyncingVisibleDropdown = false
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+            notify("Status Effects ESP", "All status effects are now visible.", 1.8)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspTextSizeSlider", {
+        Text = "Name Text Size",
+        Tooltip = "Sets the font size of status effect names (0 hides the name text so only timer/bar shows).",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspTextSize) or 14), 0, 72),
+        Min = 0,
+        Max = 72,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.StatusEspTextSize = math.clamp(math.round(value), 0, 72)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddToggle("StatusEspShowTimerToggle", {
+        Text = "Show Side Timer",
+        Tooltip = "Shows the millisecond countdown number (e.g. 3.45s) on the right side of each status tag.",
+        Default = Settings.StatusEspShowTimer ~= false,
+        Callback = function(value)
+            Settings.StatusEspShowTimer = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspTimerSizeSlider", {
+        Text = "Timer Text Size",
+        Tooltip = "Sets the font size of the side millisecond timer (0 hides the side timer).",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspTimerSize) or 13), 0, 72),
+        Min = 0,
+        Max = 72,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.StatusEspTimerSize = math.clamp(math.round(value), 0, 72)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddToggle("StatusEspShowBarToggle", {
+        Text = "Show Progress Bar",
+        Tooltip = "Shows the shrinking timer bar line along the bottom of each status tag.",
+        Default = Settings.StatusEspShowBar ~= false,
+        Callback = function(value)
+            Settings.StatusEspShowBar = value == true
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspDistanceScalingSlider", {
+        Text = "Distance Scaling",
+        Tooltip = "Controls how much Status Effect tags shrink when far away (0% = constant size, 100% = full 3D perspective, 150% = stronger).",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspDistanceScaling) or 100), 0, 150),
+        Min = 0,
+        Max = 150,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.StatusEspDistanceScaling = math.clamp(math.round(value), 0, 150)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspCloseShrinkSlider", {
+        Text = "Close Shrink",
+        Tooltip = "Shrinks Status Effect tags when you walk within Close Shrink Range (0% = off, up to 200%).",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrink) or 0), 0, 200),
+        Min = 0,
+        Max = 200,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.StatusEspCloseShrink = math.clamp(math.round(value), 0, 200)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspCloseShrinkRangeSlider", {
+        Text = "Close Shrink Range",
+        Tooltip = "Distance in studs where Close Shrink starts shrinking Status Effect tags as you walk closer.",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspCloseShrinkRange) or 45), 10, 300),
+        Min = 10,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.StatusEspCloseShrinkRange = math.clamp(math.round(value), 10, 300)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspStackGapSlider", {
+        Text = "Stack Gap Above Abilities",
+        Tooltip = "Exact screen-pixel gap between Ability Cooldown icons and Status Effect tags (stays constant at all distances with no clipping).",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspStackGap) or 8), 0, 40),
+        Min = 0,
+        Max = 40,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.StatusEspStackGap = math.clamp(math.round(value), 0, 40)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StatusEspGroup:AddSlider("StatusEspMaxDistSlider", {
+        Text = "Max Distance",
+        Tooltip = "Hides Status Effects ESP when you are farther than this many studs away.",
+        Default = math.clamp(math.round(tonumber(Settings.StatusEspMaxDistance) or 180), 25, 300),
+        Min = 25,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.StatusEspMaxDistance = math.clamp(math.round(value), 25, 300)
+            refreshStatusEspUi()
+            saveSettingsToDisk(false)
+        end,
+    })
+end)()
+
+;(function()
     local AbilityEspGroup = Tabs.Visuals:AddRightGroupbox("Ability Cooldown ESP", "eye")
 
     AbilityEspGroup:AddToggle("AbilityEspEnabledToggle", {
@@ -3155,7 +3712,7 @@ end)()
 
     AbilityEspGroup:AddSlider("AbilityEspIconSizeSlider", {
         Text = "Icon Size",
-        Tooltip = "Sets the screen pixel size of each ability icon (stably clamped from close range out to 100+ studs).",
+        Tooltip = "Sets the base pixel size of each ability icon at mid range.",
         Default = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 52), 24, 120),
         Min = 24,
         Max = 120,
@@ -3170,9 +3727,60 @@ end)()
         end,
     })
 
+    AbilityEspGroup:AddSlider("AbilityEspDistanceScalingSlider", {
+        Text = "Distance Scaling",
+        Tooltip = "Controls how much Ability Cooldown icons shrink when far away (0% = constant size, 100% = full 3D perspective, 150% = stronger).",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspDistanceScaling) or 100), 0, 150),
+        Min = 0,
+        Max = 150,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.AbilityEspDistanceScaling = math.clamp(math.round(value), 0, 150)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspCloseShrinkSlider", {
+        Text = "Close Shrink",
+        Tooltip = "Shrinks Ability Cooldown icons when you walk within Close Shrink Range (0% = off, up to 200%).",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrink) or 0), 0, 200),
+        Min = 0,
+        Max = 200,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.AbilityEspCloseShrink = math.clamp(math.round(value), 0, 200)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspCloseShrinkRangeSlider", {
+        Text = "Close Shrink Range",
+        Tooltip = "Distance in studs where Close Shrink starts shrinking Ability Cooldown icons as you walk closer.",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspCloseShrinkRange) or 45), 10, 300),
+        Min = 10,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.AbilityEspCloseShrinkRange = math.clamp(math.round(value), 10, 300)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
     AbilityEspGroup:AddSlider("AbilityEspHeightSlider", {
         Text = "Height Offset",
-        Tooltip = "Moves the Ability ESP row up or down above players.",
+        Tooltip = "Moves the overhead ESP anchor (Ability icons + stacked Status tags) up or down above players.",
         Default = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 3.8) * 10) / 10, -1, 10),
         Min = -1,
         Max = 10,
@@ -3182,6 +3790,9 @@ end)()
             Settings.AbilityEspHeightOffset = math.clamp(math.round(value * 10) / 10, -1, 10)
             if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
                 ToolkitState.abilityEsp.updateAll()
+            end
+            if type(ToolkitState.statusEsp) == "table" and type(ToolkitState.statusEsp.updateAll) == "function" then
+                ToolkitState.statusEsp.updateAll()
             end
             saveSettingsToDisk(false)
         end,
@@ -3206,14 +3817,14 @@ end)()
 
     AbilityEspGroup:AddSlider("AbilityEspTimerSizeSlider", {
         Text = "Timer Text Size",
-        Tooltip = "Sets the font size of the cooldown timer text at the bottom of each ability icon.",
-        Default = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32),
-        Min = 6,
-        Max = 32,
+        Tooltip = "Sets the font size of the cooldown timer text at the bottom of each ability icon (0 hides timer text).",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 0, 72),
+        Min = 0,
+        Max = 72,
         Rounding = 0,
         Suffix = " px",
         Callback = function(value)
-            Settings.AbilityEspTimerSize = math.clamp(math.round(value), 6, 32)
+            Settings.AbilityEspTimerSize = math.clamp(math.round(value), 0, 72)
             if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
                 ToolkitState.abilityEsp.updateAll()
             end
@@ -3235,14 +3846,14 @@ end)()
 
     AbilityEspGroup:AddSlider("AbilityEspNameSizeSlider", {
         Text = "Ability Name Size",
-        Tooltip = "Sets the font size of the ability name at the top of each icon.",
-        Default = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28),
-        Min = 6,
-        Max = 28,
+        Tooltip = "Sets the font size of the ability name at the top of each icon (0 hides the name text).",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 0, 72),
+        Min = 0,
+        Max = 72,
         Rounding = 0,
         Suffix = " px",
         Callback = function(value)
-            Settings.AbilityEspNameSize = math.clamp(math.round(value), 6, 28)
+            Settings.AbilityEspNameSize = math.clamp(math.round(value), 0, 72)
             if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
                 ToolkitState.abilityEsp.updateAll()
             end
@@ -3300,11 +3911,12 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             .. "• Subtle Knockback Reduction: ON (0% Kept)\n"
             .. "• Teleport to Veeronica: OFF\n"
             .. "• Turn Speed: 86\n\n"
-            .. "Visuals (Ability ESP / Cola / Stun HUD):\n"
+            .. "Visuals (Ability ESP / Status ESP / Cola / Stun HUD):\n"
             .. "• Stun Immunity Popup Size: 87%\n"
-            .. "• Bloxy Cola Warning: Size 82%, Height 4.6 studs, Max Dist 127 studs\n"
-            .. "• Ability Cooldown ESP: Icon 56 px, Height 4.0 studs, Max Dist 180 studs\n"
-            .. "• Ability ESP Text: Name 16 px, Timer 18 px (Survivors + Killers ON)",
+            .. "• Bloxy Cola Warning: Size 107%, Dist Scale 150%, Close Shrink 61% (66 studs), Height -1.0, Max Dist 103\n"
+            .. "• Ability Cooldown ESP: Icon 94 px, Dist Scale 85%, Close Shrink 64% (120 studs), Height 2.3, Max Dist 150\n"
+            .. "• Ability ESP Text: Name 46 px, Timer 42 px (Survivors + Killers ON)\n"
+            .. "• Status Effects ESP: Name 16 px, Timer 15 px, Dist Scale 13%, Close Shrink 21% (151 studs), Gap 0 px, Max Dist 87",
         true
     )
 
@@ -3406,9 +4018,12 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             Settings.StunImmunityHideWhenKiller = false
             Settings.StunImmunityHudScale = 87
             Settings.BloxyColaWarningEnabled = true
-            Settings.BloxyColaWarningScale = 82
-            Settings.BloxyColaHeightOffset = 4.6
-            Settings.BloxyColaMaxDistance = 127
+            Settings.BloxyColaWarningScale = 107
+            Settings.BloxyColaDistanceScaling = 150
+            Settings.BloxyColaCloseShrink = 61
+            Settings.BloxyColaCloseShrinkRange = 66
+            Settings.BloxyColaHeightOffset = -1.0
+            Settings.BloxyColaMaxDistance = 103
             Settings.AbilityEspEnabled = true
             Settings.AbilityEspShowSurvivors = true
             Settings.AbilityEspShowKillers = true
@@ -3416,11 +4031,29 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             Settings.AbilityEspShowTimer = true
             Settings.AbilityEspShowName = true
             Settings.AbilityEspHideSelf = true
-            Settings.AbilityEspIconSize = 56
-            Settings.AbilityEspHeightOffset = 4.0
-            Settings.AbilityEspMaxDistance = 180
-            Settings.AbilityEspTimerSize = 18
-            Settings.AbilityEspNameSize = 16
+            Settings.AbilityEspIconSize = 94
+            Settings.AbilityEspDistanceScaling = 85
+            Settings.AbilityEspCloseShrink = 64
+            Settings.AbilityEspCloseShrinkRange = 120
+            Settings.AbilityEspHeightOffset = 2.3
+            Settings.AbilityEspMaxDistance = 150
+            Settings.AbilityEspTimerSize = 42
+            Settings.AbilityEspNameSize = 46
+            Settings.StatusEspEnabled = true
+            Settings.StatusEspShowSurvivors = true
+            Settings.StatusEspShowKillers = true
+            Settings.StatusEspHideSelf = true
+            Settings.StatusEspVisibleEffects = makeDefaultVisibleEffects()
+            Settings.StatusEspTextSize = 16
+            Settings.StatusEspShowTimer = true
+            Settings.StatusEspTimerSize = 15
+            Settings.StatusEspShowBar = true
+            Settings.StatusEspDistanceScaling = 13
+            Settings.StatusEspCloseShrink = 21
+            Settings.StatusEspCloseShrinkRange = 151
+            Settings.StatusEspStackGap = 0
+            Settings.StatusEspHeightOffset = 7.1
+            Settings.StatusEspMaxDistance = 87
 
             runElevated(function()
                 if Options.KillerAutoParryRangeSlider then
@@ -3436,28 +4069,73 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
                     Options.StunImmunityScaleSlider:SetValue(87)
                 end
                 if Options.BloxyColaWarningScaleSlider then
-                    Options.BloxyColaWarningScaleSlider:SetValue(82)
+                    Options.BloxyColaWarningScaleSlider:SetValue(107)
+                end
+                if Options.BloxyColaDistanceScalingSlider then
+                    Options.BloxyColaDistanceScalingSlider:SetValue(150)
+                end
+                if Options.BloxyColaCloseShrinkSlider then
+                    Options.BloxyColaCloseShrinkSlider:SetValue(61)
+                end
+                if Options.BloxyColaCloseShrinkRangeSlider then
+                    Options.BloxyColaCloseShrinkRangeSlider:SetValue(66)
                 end
                 if Options.BloxyColaHeightSlider then
-                    Options.BloxyColaHeightSlider:SetValue(4.6)
+                    Options.BloxyColaHeightSlider:SetValue(-1.0)
                 end
                 if Options.BloxyColaMaxDistanceSlider then
-                    Options.BloxyColaMaxDistanceSlider:SetValue(127)
+                    Options.BloxyColaMaxDistanceSlider:SetValue(103)
                 end
                 if Options.AbilityEspIconSizeSlider then
-                    Options.AbilityEspIconSizeSlider:SetValue(56)
+                    Options.AbilityEspIconSizeSlider:SetValue(94)
+                end
+                if Options.AbilityEspDistanceScalingSlider then
+                    Options.AbilityEspDistanceScalingSlider:SetValue(85)
+                end
+                if Options.AbilityEspCloseShrinkSlider then
+                    Options.AbilityEspCloseShrinkSlider:SetValue(64)
+                end
+                if Options.AbilityEspCloseShrinkRangeSlider then
+                    Options.AbilityEspCloseShrinkRangeSlider:SetValue(120)
                 end
                 if Options.AbilityEspHeightSlider then
-                    Options.AbilityEspHeightSlider:SetValue(4.0)
+                    Options.AbilityEspHeightSlider:SetValue(2.3)
                 end
                 if Options.AbilityEspMaxDistSlider then
-                    Options.AbilityEspMaxDistSlider:SetValue(180)
+                    Options.AbilityEspMaxDistSlider:SetValue(150)
                 end
                 if Options.AbilityEspTimerSizeSlider then
-                    Options.AbilityEspTimerSizeSlider:SetValue(18)
+                    Options.AbilityEspTimerSizeSlider:SetValue(42)
                 end
                 if Options.AbilityEspNameSizeSlider then
-                    Options.AbilityEspNameSizeSlider:SetValue(16)
+                    Options.AbilityEspNameSizeSlider:SetValue(46)
+                end
+                if Options.StatusEspTextSizeSlider then
+                    Options.StatusEspTextSizeSlider:SetValue(16)
+                end
+                if Toggles.StatusEspShowTimerToggle then
+                    Toggles.StatusEspShowTimerToggle:SetValue(true)
+                end
+                if Options.StatusEspTimerSizeSlider then
+                    Options.StatusEspTimerSizeSlider:SetValue(15)
+                end
+                if Toggles.StatusEspShowBarToggle then
+                    Toggles.StatusEspShowBarToggle:SetValue(true)
+                end
+                if Options.StatusEspDistanceScalingSlider then
+                    Options.StatusEspDistanceScalingSlider:SetValue(13)
+                end
+                if Options.StatusEspCloseShrinkSlider then
+                    Options.StatusEspCloseShrinkSlider:SetValue(21)
+                end
+                if Options.StatusEspCloseShrinkRangeSlider then
+                    Options.StatusEspCloseShrinkRangeSlider:SetValue(151)
+                end
+                if Options.StatusEspStackGapSlider then
+                    Options.StatusEspStackGapSlider:SetValue(0)
+                end
+                if Options.StatusEspMaxDistSlider then
+                    Options.StatusEspMaxDistSlider:SetValue(87)
                 end
             end)
             if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.applyScale) == "function" then
@@ -3468,6 +4146,9 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             end
             if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
                 ToolkitState.abilityEsp.updateAll()
+            end
+            if type(ToolkitState.statusEsp) == "table" and type(ToolkitState.statusEsp.updateAll) == "function" then
+                ToolkitState.statusEsp.updateAll()
             end
         syncGWEditorControls()
         syncSurvivorEditorControls()
@@ -10549,15 +11230,15 @@ end)()
     end
 
     local function ensureBillboard(surv)
-        local head = surv:FindFirstChild("Head") or surv:FindFirstChild("HumanoidRootPart")
-        if not head or not head:IsA("BasePart") then
+        local root = surv:FindFirstChild("HumanoidRootPart") or surv:FindFirstChild("Head")
+        if not root or not root:IsA("BasePart") then
             return nil
         end
         local entry = activeColas[surv]
         if not entry then
             return nil
         end
-        if entry.Billboard and entry.Billboard.Parent == warnFolder and entry.Billboard.Adornee == head then
+        if entry.Billboard and entry.Billboard.Parent == warnFolder and entry.Billboard.Adornee == root then
             return entry
         end
         if entry.Billboard then
@@ -10568,9 +11249,11 @@ end)()
 
         local bb = Instance.new("BillboardGui")
         bb.Name = "ColaWarn_" .. surv.Name
-        bb.Adornee = head
+        bb.Adornee = root
         bb.Size = UDim2.fromOffset(158, 26)
-        bb.StudsOffsetWorldSpace = Vector3.new(0, 3.0, 0)
+        bb.SizeOffset = Vector2.new(0, 0.5)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, 4.6, 0)
+        bb.StudsOffset = Vector3.zero
         bb.AlwaysOnTop = true
         bb.MaxDistance = math.clamp(tonumber(Settings.BloxyColaMaxDistance) or 150, 25, 300)
         bb.ResetOnSpawn = false
@@ -10621,8 +11304,8 @@ end)()
         if not bb then
             return true
         end
-        local head = bb.Adornee
-        if not head or not head:IsA("BasePart") then
+        local anchor = bb.Adornee
+        if not anchor or not anchor:IsA("BasePart") then
             return false
         end
 
@@ -10634,34 +11317,43 @@ end)()
         local cam = workspace.CurrentCamera
         local camPos = if cam then cam.CFrame.Position else nil
         local checkPos = if myRoot and myRoot:IsA("BasePart") then myRoot.Position else camPos
-        local checkDist = if checkPos then (checkPos - head.Position).Magnitude else 0
+        local checkDist = if checkPos then (checkPos - anchor.Position).Magnitude else 0
         if checkDist > maxDist then
             bb.Enabled = false
             return false
         end
         bb.Enabled = true
 
-        -- Scale down past 32 studs so the billboard shrinks at long range instead of expanding over distant survivors
-        local viewDist = if camPos then (camPos - head.Position).Magnitude else checkDist
+        -- True 3D world-locked scaling (never grows when walking far away!) + exact stacking above Status & Ability ESP
+        local stack = ToolkitState.espStack and ToolkitState.espStack[surv]
+        local baseY = math.clamp(tonumber(Settings.AbilityEspHeightOffset) or 4.0, -1, 10)
+        local anchorY = if (stack and (stack.StatusVisible or stack.AbilityVisible)) then (stack.BaseY or baseY) else math.clamp(tonumber(Settings.BloxyColaHeightOffset) or 4.6, -1, 10)
+        local anchorPos = anchor.Position + Vector3.new(0, anchorY, 0)
+        local distScale = getEspWorldScale(cam, anchorPos, Settings.BloxyColaDistanceScaling, Settings.BloxyColaCloseShrink, Settings.BloxyColaCloseShrinkRange)
         local sizeFactor = math.clamp((tonumber(Settings.BloxyColaWarningScale) or 100) / 100, 0.4, 1.5)
-        local baseW = 158 * sizeFactor
-        local baseH = 26 * sizeFactor
-        local distScale = math.clamp(32 / math.max(viewDist, 1), 0.46, 1.0)
-        local myPxW = math.max(1, math.round(baseW * distScale))
-        local myPxH = math.max(1, math.round(baseH * distScale))
-
+        local effScale = sizeFactor * distScale
+        local myPxW = math.max(12, math.round(158 * effScale))
+        local myPxH = math.max(8, math.round(26 * effScale))
         bb.Size = UDim2.fromOffset(myPxW, myPxH)
+        bb.SizeOffset = Vector2.new(0, 0.5)
 
-        local headOffsetY = math.clamp(tonumber(Settings.BloxyColaHeightOffset) or 3.0, -1, 10)
-        bb.StudsOffsetWorldSpace = Vector3.new(0, headOffsetY, 0)
+        if stack and (stack.StatusVisible or stack.AbilityVisible) then
+            local studsPerPx = getEspStudsPerPixel(cam, anchorPos)
+            local topPx = if stack.StatusVisible then (stack.StatusTopPx or 0) else (stack.AbilityPxH or 0)
+            bb.StudsOffsetWorldSpace = Vector3.new(0, anchorY, 0)
+            bb.StudsOffset = Vector3.new(0, (topPx + math.round(6 * distScale)) * studsPerPx, 0)
+        else
+            bb.StudsOffsetWorldSpace = Vector3.new(0, anchorY, 0)
+            bb.StudsOffset = Vector3.zero
+        end
         if entry.Corner then
-            entry.Corner.CornerRadius = UDim.new(0, math.max(3, math.round(7 * sizeFactor)))
+            entry.Corner.CornerRadius = UDim.new(0, math.max(2, math.round(7 * effScale)))
         end
         if entry.Stroke then
-            entry.Stroke.Thickness = math.clamp(1.6 * sizeFactor, 0.9, 2.2)
+            entry.Stroke.Thickness = math.clamp(1.6 * effScale, 0.6, 2.2)
         end
         if entry.TextConstraint then
-            entry.TextConstraint.MaxTextSize = math.max(7, math.round(12 * sizeFactor))
+            entry.TextConstraint.MaxTextSize = math.max(5, math.round(12 * effScale))
         end
         return true
     end
@@ -11628,7 +12320,9 @@ end)()
         bb.Name = "AbilityEsp_" .. surv.Name
         bb.Adornee = root
         bb.Size = UDim2.fromOffset(300, 72)
-        bb.StudsOffsetWorldSpace = Vector3.new(0, 3.8, 0)
+        bb.SizeOffset = Vector2.new(0, 0.5)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, 4.0, 0)
+        bb.StudsOffset = Vector3.zero
         bb.AlwaysOnTop = true
         bb.MaxDistance = math.clamp(tonumber(Settings.AbilityEspMaxDistance) or 180, 25, 300)
         bb.ResetOnSpawn = false
@@ -11636,9 +12330,9 @@ end)()
 
         local container = Instance.new("Frame")
         container.Name = "MainContainer"
-        container.AnchorPoint = Vector2.new(0.5, 0.5)
-        container.Position = UDim2.fromScale(0.5, 0.5)
-        container.Size = UDim2.fromScale(1, 1)
+        container.AnchorPoint = Vector2.new(0.5, 1)
+        container.Position = UDim2.fromScale(0.5, 1)
+        container.Size = UDim2.fromOffset(300, 72)
         container.BackgroundTransparency = 1
         container.Parent = bb
 
@@ -11650,9 +12344,9 @@ end)()
         local layout = Instance.new("UIListLayout")
         layout.FillDirection = Enum.FillDirection.Horizontal
         layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-        layout.VerticalAlignment = Enum.VerticalAlignment.Center
+        layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
         layout.SortOrder = Enum.SortOrder.LayoutOrder
-        layout.Padding = UDim.new(0, 4)
+        layout.Padding = UDim.new(0, 8)
         layout.Parent = container
 
         for _, spec in ipairs(st.Specs) do
@@ -11705,7 +12399,7 @@ end)()
             nameLabel.BackgroundTransparency = 1
             nameLabel.Font = Enum.Font.GothamBold
             nameLabel.TextScaled = false
-            nameLabel.TextSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28)
+            nameLabel.TextSize = math.max(1, math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 0, 72))
             nameLabel.TextYAlignment = Enum.TextYAlignment.Top
             nameLabel.TextColor3 = gwHud.colorToColor3(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
             nameLabel.Text = spec.Label or spec.Key
@@ -11726,7 +12420,7 @@ end)()
             timer.BackgroundTransparency = 1
             timer.Font = Enum.Font.GothamBold
             timer.TextScaled = false
-            timer.TextSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32)
+            timer.TextSize = math.max(1, math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 0, 72))
             timer.TextYAlignment = Enum.TextYAlignment.Bottom
             timer.TextColor3 = gwHud.colorToColor3(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
             timer.Text = ""
@@ -12779,6 +13473,10 @@ end)()
                 if st.Billboard then
                     st.Billboard.Enabled = false
                 end
+                if ToolkitState.espStack and ToolkitState.espStack[surv] then
+                    ToolkitState.espStack[surv].AbilityVisible = false
+                    ToolkitState.espStack[surv].AbilityPxH = 0
+                end
             end
             return
         end
@@ -12792,9 +13490,9 @@ end)()
         local iconSize = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 52), 24, 120)
         local heightOffset = math.clamp(tonumber(Settings.AbilityEspHeightOffset) or 3.8, -1, 10)
         local maxDist = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300)
-        local timerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32)
+        local timerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 0, 72)
         local timerColor = gwHud.colorToColor3(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
-        local nameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28)
+        local nameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 0, 72)
         local nameColor = gwHud.colorToColor3(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
 
         local myChar = LocalPlayer.Character
@@ -12805,8 +13503,16 @@ end)()
         for surv, st in pairs(tracked) do
             local role = getTrackedRole(surv)
             if not role then
+                if ToolkitState.espStack then
+                    ToolkitState.espStack[surv] = nil
+                end
                 removeEspEntry(surv)
             else
+                local stackEntry = ToolkitState.espStack[surv]
+                if not stackEntry then
+                    stackEntry = {}
+                    ToolkitState.espStack[surv] = stackEntry
+                end
                 local roleVisible = if role == "killer" then showKillers else showSurvivors
                 local hum = surv:FindFirstChildOfClass("Humanoid")
                 local bb = st.Billboard
@@ -12815,56 +13521,48 @@ end)()
                     if bb then
                         bb.Enabled = false
                     end
+                    stackEntry.AbilityVisible = false
+                    stackEntry.AbilityPxH = 0
+                    stackEntry.BaseY = heightOffset
                 else
                     local checkPos = if myRoot and myRoot:IsA("BasePart") then myRoot.Position else camPos
                     local checkDist = if checkPos then (checkPos - root.Position).Magnitude else 0
                     if checkDist > maxDist then
                         bb.Enabled = false
+                        stackEntry.AbilityVisible = false
+                        stackEntry.AbilityPxH = 0
+                        stackEntry.BaseY = heightOffset
                     else
-                        bb.MaxDistance = maxDist
-                        bb.StudsOffsetWorldSpace = Vector3.new(0, heightOffset, 0)
-                        local countSpecs = math.max(#st.Specs, 1)
-                        local viewDist = if camPos then (camPos - root.Position).Magnitude else checkDist
-                        -- Gentle clamped screen-space scaling: stays compact up close (<= 1.05x) and clearly readable at 100+ studs (>= 0.72x)
-                        local distScale = math.clamp((35 / math.max(viewDist, 1)) ^ 0.35, 0.72, 1.05)
-                        bb.Size = UDim2.fromOffset(countSpecs * (iconSize + 10) + 28, math.max(iconSize, timerSize + nameSize) + 28)
-                        if st.Layout then
-                            st.Layout.Padding = UDim.new(0, 6)
-                        end
-                        if st.Scale then
-                            st.Scale.Scale = distScale
-                        end
-
                         local hasHaste = role == "survivor" and st.HasteUntil ~= nil and now < st.HasteUntil
                         local readyStrokeColor = if role == "killer" then Color3.fromRGB(255, 95, 110) else Color3.fromRGB(85, 230, 140)
-                        local anyVisible = false
+                        local visCount = 0
                         for _, spec in ipairs(st.Specs) do
                             local slot = st.Slots[spec.Key]
                             if slot then
                                 slot.Holder.Size = UDim2.fromOffset(iconSize, iconSize)
                                 if slot.NameLabel then
-                                    slot.NameLabel.Visible = showName
-                                    slot.NameLabel.TextSize = nameSize
+                                    slot.NameLabel.Visible = showName and nameSize > 0
+                                    slot.NameLabel.TextSize = math.max(1, nameSize)
                                     slot.NameLabel.TextColor3 = nameColor
-                                    slot.NameLabel.Size = UDim2.new(1, 24, 0, nameSize + 4)
+                                    slot.NameLabel.Size = UDim2.new(1, math.max(10, nameSize), 0, math.max(1, nameSize) + 6)
                                 end
-                                slot.Timer.TextSize = timerSize
+                                slot.Timer.TextSize = math.max(1, timerSize)
                                 slot.Timer.TextColor3 = if (hasHaste and spec.Key ~= "Inspiration")
                                     then Color3.fromRGB(90, 255, 130)
                                     else timerColor
-                                slot.Timer.Size = UDim2.new(1, 6, 0, timerSize + 6)
+                                slot.Timer.Size = UDim2.new(1, math.max(6, math.floor(timerSize * 0.6)), 0, math.max(1, timerSize) + 6)
 
                                 local cd = st.Cooldowns[spec.Key]
                                 local rem = if cd then cd.Remaining else 0
                                 if rem > 0 then
-                                    anyVisible = true
+                                    visCount += 1
                                     slot.Holder.Visible = true
                                     slot.Image.ImageColor3 = Color3.fromRGB(215, 215, 215)
                                     slot.Stroke.Color = if (hasHaste and spec.Key ~= "Inspiration")
                                         then Color3.fromRGB(90, 255, 130)
                                         else Color3.fromRGB(120, 125, 135)
-                                    slot.Timer.Visible = showTimer
-                                    if showTimer then
+                                    slot.Timer.Visible = showTimer and timerSize > 0
+                                    if showTimer and timerSize > 0 then
                                         slot.Timer.Text = string.format("%.1f", rem)
                                     end
                                 else
@@ -12872,7 +13570,7 @@ end)()
                                     if cooldownOnly then
                                         slot.Holder.Visible = false
                                     else
-                                        anyVisible = true
+                                        visCount += 1
                                         slot.Holder.Visible = true
                                         slot.Image.ImageColor3 = Color3.fromRGB(255, 255, 255)
                                         slot.Stroke.Color = readyStrokeColor
@@ -12881,7 +13579,34 @@ end)()
                                 end
                             end
                         end
+
+                        -- True 3D world-locked perspective scaling so icons NEVER grow when walking far away and NEVER clip with Status/Cola!
+                        local anyVisible = visCount > 0
+                        local iconGap = 8
+                        local abilityPxW = math.max(iconSize + 16, visCount * iconSize + math.max(0, visCount - 1) * iconGap + 16)
+                        local abilityPxH = math.max(iconSize, timerSize + nameSize) + 8
+                        local anchorPos = root.Position + Vector3.new(0, heightOffset, 0)
+                        local distScale = getEspWorldScale(cam, anchorPos, Settings.AbilityEspDistanceScaling, Settings.AbilityEspCloseShrink, Settings.AbilityEspCloseShrinkRange)
+                        local scaledW = math.max(12, math.ceil(abilityPxW * distScale))
+                        local scaledH = math.max(12, math.ceil(abilityPxH * distScale))
+                        bb.MaxDistance = maxDist
+                        bb.SizeOffset = Vector2.new(0, 0.5)
+                        bb.StudsOffsetWorldSpace = Vector3.new(0, heightOffset, 0)
+                        bb.StudsOffset = Vector3.zero
+                        bb.Size = UDim2.fromOffset(scaledW, scaledH)
+                        if st.Container then
+                            st.Container.Size = UDim2.fromOffset(abilityPxW, abilityPxH)
+                        end
+                        if st.Layout then
+                            st.Layout.Padding = UDim.new(0, iconGap)
+                        end
+                        if st.Scale then
+                            st.Scale.Scale = distScale
+                        end
                         bb.Enabled = anyVisible
+                        stackEntry.AbilityVisible = anyVisible
+                        stackEntry.AbilityPxH = if anyVisible then scaledH else 0
+                        stackEntry.BaseY = heightOffset
                     end
                 end
             end
@@ -12918,6 +13643,3237 @@ end)()
                 end)
             end
             cleanupAbilityEsp()
+        end,
+    }
+end)()
+
+-- Overhead Status Effects ESP (warns above Ability Cooldown ESP with exact status names & level numbers)
+;(function()
+    local STATUS_STYLES = {}
+    for _, def in ipairs(STATUS_EFFECT_DEFS) do
+        STATUS_STYLES[def.Key] = {
+            Label = def.Short,
+            FullLabel = def.Full,
+            Color = Color3.fromRGB(def.Color.R, def.Color.G, def.Color.B),
+            Order = def.Order,
+        }
+    end
+
+    local INVIS_LEVELS = { 0.25, 0.5, 0.75, 0.85, 0.99, 1.0 }
+    local function invisTransparencyToLevel(val)
+        local bestLvl, bestDiff = 1, 999
+        for lvl, t in ipairs(INVIS_LEVELS) do
+            local d = math.abs(val - t)
+            if d < bestDiff then
+                bestDiff = d
+                bestLvl = lvl
+            end
+        end
+        return bestLvl
+    end
+
+    local function getStatusEspParent()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        if okHui and hui then
+            return hui
+        end
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        if okCore and coreGui then
+            return coreGui
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local function cleanupStatusEsp()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, container in ipairs({ if okHui then hui else nil, if okCore then coreGui else nil, playerGui }) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.Name == "__ForsakenToolkitStatusEsp" then
+                        pcall(function()
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    cleanupStatusEsp()
+
+    local statusFolder = Instance.new("Folder")
+    statusFolder.Name = "__ForsakenToolkitStatusEsp"
+    local statusParent = getStatusEspParent()
+    if statusParent then
+        statusFolder.Parent = statusParent
+    end
+
+    local function getTrackedStatusRole(model)
+        if not model or not model:IsA("Model") then
+            return nil
+        end
+        if model.Parent == SurvivorsFolder then
+            return "survivor"
+        end
+        if model.Parent == KillersFolder then
+            if model:HasTag("Hallucination") or model:GetAttribute("IsHallucination") == true then
+                return nil
+            end
+            return "killer"
+        end
+        return nil
+    end
+
+    local function isMultiplierActive(nv)
+        if not nv or not nv:IsA("NumberValue") then
+            return false
+        end
+        local dur = tonumber(nv:GetAttribute("Duration"))
+        if dur ~= nil then
+            if dur <= 0 then
+                return false
+            end
+            if dur < 1000000 then
+                local t = tonumber(nv:GetAttribute("Tick"))
+                if t and workspace:GetServerTimeNow() > (t + dur + 0.35) then
+                    return false
+                end
+            end
+        end
+        return true
+    end
+
+    local function collectInspirePositions()
+        local zones = {}
+        local mapFolder = workspace:FindFirstChild("Map")
+        if mapFolder then
+            for _, child in ipairs(mapFolder:GetChildren()) do
+                if child:IsA("BasePart")
+                    and not child.Anchored
+                    and string.sub(child.Name, 1, 23) == "HelperbotInspireZoneVis"
+                then
+                    local weld = child:FindFirstChildOfClass("Weld")
+                    local part0 = weld and weld.Part0
+                    local hbSurv = part0 and findParentSurvivorModel(part0) or nil
+                    if hbSurv and part0 then
+                        table.insert(zones, { Source = hbSurv, Position = part0.Position, Radius = 16 })
+                    end
+                end
+            end
+        end
+        return zones
+    end
+
+    local TextService = game:GetService("TextService")
+    local STATUS_DEFAULT_DURATIONS = {
+        Speed = 4.0,
+        Slowness = 4.0,
+        Resistance = 5.0,
+        Vulnerable = 15.0,
+        Strength = 5.0,
+        Weakness = 6.0,
+        Haste = 2.0,
+        Regeneration = 5.0,
+        Slateskin = 6.0,
+        Purified = 3.0,
+        Undetectable = 7.0,
+        Invisibility = 7.0,
+        Stunned = 3.5,
+        Helpless = 5.0,
+        Resonance = 30.0,
+        Burning = 8.0,
+        Bleeding = 5.0,
+        Hemmorhage = 100.0,
+        Poisoned = 5.0,
+        Corrupted = 3.0,
+        Subspaced = 6.0,
+        Creatures = 10.0,
+        Glitched = 5.0,
+        Atropa = 20.0,
+        Frozen = 5.0,
+        Oblivious = 10.0,
+        Blindness = 4.0,
+        Hallucination = 15.0,
+        Exhausted = 4.0,
+    }
+
+    local CORRUPT_FX_NAMES = {
+        Binary = true,
+        ["Breaking Apart Lightning1"] = true,
+        ["Chromatic Smoke 1"] = true,
+        ["Grey Galaxy Smoke"] = true,
+        MoreWhiteStars4x4 = true,
+        Number = true,
+        SquaresFlipbook = true,
+        circleboomV3 = true,
+    }
+
+    local HALLUCINATION_COLORS = {
+        [1] = Color3.fromRGB(122, 105, 255),
+        [2] = Color3.fromRGB(76, 21, 195),
+        [3] = Color3.fromRGB(37, 0, 93),
+    }
+
+    local function colorDist(c1, c2)
+        local dr = c1.R - c2.R
+        local dg = c1.G - c2.G
+        local db = c1.B - c2.B
+        return math.sqrt(dr * dr + dg * dg + db * db)
+    end
+
+    local function matchHallucinationAuraLevel(col)
+        if typeof(col) ~= "Color3" then
+            return nil
+        end
+        local bestLvl, bestD = nil, 0.12
+        for lvl, target in ipairs(HALLUCINATION_COLORS) do
+            local d = colorDist(col, target)
+            if d < bestD then
+                bestD = d
+                bestLvl = lvl
+            end
+        end
+        return bestLvl
+    end
+
+    local function isPoisonGreenColor(col)
+        if typeof(col) ~= "Color3" then
+            return false
+        end
+        local h, s, v = col:ToHSV()
+        return math.abs(h - 0.225) <= 0.015 and s >= 0.30 and v >= 0.12
+    end
+
+    local function countLivingSurvivors()
+        local n = 0
+        for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+            local h = s:FindFirstChildOfClass("Humanoid")
+            if h and h.Health > 0 then
+                n += 1
+            end
+        end
+        return n
+    end
+
+    local function countLivingSurvivorsByActor(actorTarget)
+        local n = 0
+        for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+            local h = s:FindFirstChildOfClass("Humanoid")
+            if h and h.Health > 0 and ((s:GetAttribute("ActorName") or s.Name) == actorTarget) then
+                n += 1
+            end
+        end
+        return n
+    end
+
+    local SENTINEL_ACTORS = {
+        Shedletsky = true, ShedletskyMasked = true,
+        Guest1337 = true,
+        Chance = true,
+        TwoTime = true,
+        JaneDoe = true, JaneDoeMasked = true,
+    }
+    local function countLivingSentinels()
+        local n = 0
+        for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+            local h = s:FindFirstChildOfClass("Humanoid")
+            if h and h.Health > 0 and SENTINEL_ACTORS[s:GetAttribute("ActorName") or s.Name] then
+                n += 1
+            end
+        end
+        return n
+    end
+
+    local function getTaphMultiPenalty()
+        local taphs = countLivingSurvivorsByActor("Taph")
+        if taphs <= 1 then
+            return 1.0
+        end
+        return 0.5 * (0.8 ^ (taphs - 2))
+    end
+
+    local trackedStatus = {} -- [model] = { Billboard, Container, Scale, Layout, Pills = {}, ... }
+
+    local function getHelperbotPulseDuration(helperModel)
+        local now = os.clock()
+        local bestDur = 5.0
+        local function checkHb(m)
+            local st = m and trackedStatus[m] or nil
+            if not st then
+                return
+            end
+            if st.LastReleasedPulseDur and st.LastReleasedPulseUntil and now < st.LastReleasedPulseUntil then
+                bestDur = math.max(bestDur, st.LastReleasedPulseDur)
+            end
+            local lvl = math.clamp(st.PulseLevel or 1, 1, 3)
+            bestDur = math.max(bestDur, 4.0 + lvl)
+        end
+        if helperModel then
+            checkHb(helperModel)
+        else
+            for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+                if (s:GetAttribute("ActorName") or s.Name) == "Helperbot" then
+                    checkHb(s)
+                end
+            end
+        end
+        -- Official Helperbot.Config.SonicPulse: Level 1 = 5s, Level 2 = 6s, Level 3 = 7s
+        return bestDur
+    end
+
+    local function bumpHelperbotPulseCharge(hbModel, now)
+        if not hbModel then
+            return
+        end
+        local hbSt = trackedStatus[hbModel]
+        if not hbSt then
+            return
+        end
+        now = now or os.clock()
+        if hbSt.LastPulseChargeAt and (now - hbSt.LastPulseChargeAt) < 1.2 then
+            return
+        end
+        hbSt.LastPulseChargeAt = now
+        hbSt.PulseLevel = math.clamp((hbSt.PulseLevel or 1) + 1, 1, 3)
+    end
+
+    local function markHelperbotPulseReleased(hbModel, now)
+        if not hbModel then
+            return
+        end
+        local hbSt = trackedStatus[hbModel]
+        if not hbSt then
+            return
+        end
+        now = now or os.clock()
+        if hbSt.LastPulseReleaseAt and (now - hbSt.LastPulseReleaseAt) < 1.2 then
+            return
+        end
+        hbSt.LastPulseReleaseAt = now
+        local releasedDur = 4.0 + math.clamp(hbSt.PulseLevel or 1, 1, 3)
+        hbSt.LastReleasedPulseDur = releasedDur
+        hbSt.LastReleasedPulseUntil = now + 2.5
+        hbSt.PulseResetAt = now + 2.2
+    end
+
+    local function getActiveKillerName()
+        for _, k in ipairs(KillersFolder:GetChildren()) do
+            if not k:HasTag("Hallucination") and k:GetAttribute("IsHallucination") ~= true then
+                return k:GetAttribute("ActorName") or k.Name, k
+            end
+        end
+        return nil, nil
+    end
+
+    local KILLER_BASE_SPEEDS = {
+        ["1x1x1x1"] = { Walk = 8.5, Sprint = 27.25 },
+        ["1x1x1x1Masked"] = { Walk = 8.5, Sprint = 27.25 },
+        Azure = { Walk = 9.25, Sprint = 27.25 },
+        JohnDoe = { Walk = 9.0, Sprint = 27.5 },
+        Noli = { Walk = 8.0, Sprint = 27.5 },
+        NoliMasked = { Walk = 8.0, Sprint = 27.5 },
+        Nosferatu = { Walk = 7.5, Sprint = 27.5 },
+        Sixer = { Walk = 9.0, Sprint = 27.5 },
+        SixerMasked = { Walk = 9.0, Sprint = 27.5 },
+        Slasher = { Walk = 9.0, Sprint = 28.0 },
+        SlasherMasked = { Walk = 9.0, Sprint = 28.0 },
+        SlasherSwift = { Walk = 9.0, Sprint = 29.0 },
+        Jason = { Walk = 9.0, Sprint = 28.0 },
+        Stalker = { Walk = 8.25, Sprint = 28.0 },
+        c00lkidd = { Walk = 8.0, Sprint = 27.75 },
+        c00lkiddMasked = { Walk = 7.75, Sprint = 28.0 },
+    }
+
+    local locomotionProfileCache = {}
+
+    local function addIdsRecursive(set, val)
+        if type(val) == "string" then
+            local id = normalizeAssetId(val)
+            if id then
+                set[id] = true
+            end
+        elseif type(val) == "table" then
+            for _, v in pairs(val) do
+                addIdsRecursive(set, v)
+            end
+        end
+    end
+
+    local function mergeProfileConfig(profile, cfg)
+        if type(cfg) ~= "table" then
+            return
+        end
+        if tonumber(cfg.Speed) and tonumber(cfg.Speed) > 0 then
+            profile.Walk = tonumber(cfg.Speed)
+        end
+        if tonumber(cfg.SprintSpeed) and tonumber(cfg.SprintSpeed) > 0 then
+            profile.Sprint = tonumber(cfg.SprintSpeed)
+        end
+        local anims = cfg.Animations
+        if type(anims) == "table" then
+            addIdsRecursive(profile.RunIds, anims.Run)
+            addIdsRecursive(profile.RunIds, anims.InjuredRun)
+            addIdsRecursive(profile.RunIds, anims.PickRun)
+            addIdsRecursive(profile.RunIds, anims.TripwireRun)
+            addIdsRecursive(profile.WalkIds, anims.Walk)
+            addIdsRecursive(profile.WalkIds, anims.InjuredWalk)
+            addIdsRecursive(profile.WalkIds, anims.PickWalk)
+            addIdsRecursive(profile.WalkIds, anims.TripwireWalk)
+            addIdsRecursive(profile.IdleIds, anims.Idle)
+            addIdsRecursive(profile.IdleIds, anims.InjuredIdle)
+            addIdsRecursive(profile.IdleIds, anims.PickIdle)
+            addIdsRecursive(profile.StunIds, anims.Stunned)
+            addIdsRecursive(profile.RushAnimIds, anims.RushStartup)
+            addIdsRecursive(profile.NoobColaAnimIds, anims.Drinking1)
+            addIdsRecursive(profile.SlasherBeheadAnimIds, anims.Behead)
+            addIdsRecursive(profile.SlasherBeheadAnimIds, anims.EnragedBehead)
+            addIdsRecursive(profile.SlasherGashAnimIds, anims.GashingWound)
+            addIdsRecursive(profile.SlasherGashAnimIds, anims.GashingWoundStart)
+        end
+        local snds = cfg.Sounds
+        if type(snds) == "table" then
+            addIdsRecursive(profile.RushSoundIds, snds.RushHourStart)
+            addIdsRecursive(profile.PizzaEatenIds, snds.PizzaEaten)
+            addIdsRecursive(profile.NoobColaSoundIds, snds.BloxyColaWindup)
+            addIdsRecursive(profile.SlateskinEndIds, snds.SlateskinEnd)
+            addIdsRecursive(profile.SlateskinCancelIds, snds.SlateskinManualCancel)
+            addIdsRecursive(profile.BlockSuccessIds, snds.BlockSuccess)
+            addIdsRecursive(profile.ChargeTimeoutIds, snds.ChargingTimeout)
+            addIdsRecursive(profile.UnstableEyeIds, snds.UnstableEyeActivate)
+            addIdsRecursive(profile.UnstableEyeIds, snds.UnstableEyeMode)
+            addIdsRecursive(profile.EntangleHitIds, snds.EntanglementHit)
+            addIdsRecursive(profile.MassInfIds, snds.MassInfectionActivate)
+            addIdsRecursive(profile.MassInfIds, snds.MassInfectionProjectile)
+            addIdsRecursive(profile.OneXHitIds, snds.Hit)
+            addIdsRecursive(profile.StunEndedIds, snds.StunEnded)
+            addIdsRecursive(profile.PuddleStepIds, snds.PuddleStepped)
+            addIdsRecursive(profile.CorruptEnergyIds, snds.CorruptEnergy)
+            addIdsRecursive(profile.CorruptEnergyIds, snds.CorruptEnergySummon)
+            addIdsRecursive(profile.AscentMissIds, snds.AscentBiteMiss)
+            addIdsRecursive(profile.AscentExitIds, snds.AscentDetransform)
+            addIdsRecursive(profile.CryHitIds, snds.CryHit)
+            addIdsRecursive(profile.PursuitHitIds, snds.DemonicPursuitHit)
+            addIdsRecursive(profile.PursuitHitIds, snds.DemonicPursuitCutscene)
+            addIdsRecursive(profile.ChompIds, snds.Chomp)
+            addIdsRecursive(profile.CorruptHitIds, snds.CorruptHit)
+            addIdsRecursive(profile.WsoHitIds, snds.WalkspeedOverrideHit)
+            addIdsRecursive(profile.WsoMissIds, snds.WalkspeedOverrideTimeout)
+            addIdsRecursive(profile.WsoMissIds, snds.WalkspeedOverrideCollide)
+            addIdsRecursive(profile.PizzaMinionHitIds, snds.PizzaDeliveryMinionHit)
+            addIdsRecursive(profile.PulsePosIds, snds.PulseHitPositive)
+            addIdsRecursive(profile.ObservantChanIds, snds.ObservantTeleportChannel)
+            addIdsRecursive(profile.ObservantTpIds, snds.Teleport)
+            addIdsRecursive(profile.VoidRushHitIds, snds.VoidRushWeakHit1)
+            addIdsRecursive(profile.VoidRushHitIds, snds.VoidRushWeakHit2)
+            addIdsRecursive(profile.VoidRushHitIds, snds.VoidRushWeakHit3)
+            addIdsRecursive(profile.VoidRushHitIds, snds.VoidRushWeakHit4)
+            addIdsRecursive(profile.VoidRushHitIds, snds.VoidRushWeakHit5)
+            addIdsRecursive(profile.VoidRushSlamIds, snds.VoidRushCutscene)
+            addIdsRecursive(profile.NoliM1HitIds, snds.Hit)
+            addIdsRecursive(profile.NovaHitIds, snds.Explosion)
+            addIdsRecursive(profile.NovaHitIds, snds.NovaInject)
+            addIdsRecursive(profile.SlasherHitIds, snds.Hit)
+            -- Note: Slasher.Sounds.Behead (112809109188560) is identical to Slasher.Sounds.Swing, so Behead is tracked via Behead AnimationIds instead!
+            addIdsRecursive(profile.SlasherGashIds, snds.GashingWoundHit)
+            addIdsRecursive(profile.SlasherEnrageIds, snds.EnragedStart)
+            addIdsRecursive(profile.TwoTimeRespawnIds, snds.Respawn)
+            addIdsRecursive(profile.HelperbotPulseIds, snds.Pulse)
+            addIdsRecursive(profile.HelperbotInspireDoneIds, snds.InspireBarDone)
+        end
+    end
+
+    local function getLocomotionProfile(model, role, hum)
+        local actorName = model:GetAttribute("ActorName") or model.Name
+        local skinName = tostring(model:GetAttribute("SkinName") or "")
+        local cacheKey = role .. "|" .. tostring(actorName) .. "|" .. skinName
+        local cached = locomotionProfileCache[cacheKey]
+        if cached then
+            local baseAttr = hum and tonumber(hum:GetAttribute("BaseSpeed"))
+            if baseAttr and baseAttr > 0 and baseAttr ~= cached.Walk then
+                return baseAttr, cached.Sprint, cached
+            end
+            return cached.Walk, cached.Sprint, cached
+        end
+
+        local walkBase, sprintBase = 12.0, 26.0
+        if role == "killer" then
+            local k = KILLER_BASE_SPEEDS[actorName] or KILLER_BASE_SPEEDS[model.Name]
+            if k then
+                walkBase, sprintBase = k.Walk, k.Sprint
+            else
+                walkBase, sprintBase = 9.0, 27.5
+            end
+        end
+
+        local profile = {
+            Walk = walkBase,
+            Sprint = sprintBase,
+            RunIds = { ["136252471123500"] = true, ["115946474977409"] = true },
+            WalkIds = { ["108018357044094"] = true, ["132377038617766"] = true },
+            IdleIds = { ["83745199070305"] = true, ["134624270247120"] = true },
+            StunIds = {},
+            RushAnimIds = { ["81632225069352"] = true },
+            NoobColaAnimIds = { ["124033675853489"] = true },
+            SlasherBeheadAnimIds = { ["126355327951215"] = true },
+            SlasherGashAnimIds = { ["121086746534252"] = true, ["101736016625776"] = true },
+            RushSoundIds = { ["84766394210518"] = true },
+            PizzaEatenIds = { ["18196908747"] = true },
+            NoobColaSoundIds = { ["84344207851772"] = true, ["88464995038897"] = true, ["82878515473340"] = true, ["103618446742514"] = true },
+            SlateskinEndIds = { ["75649380602073"] = true },
+            SlateskinCancelIds = { ["98299529792147"] = true, ["100161749342866"] = true, ["76509870750986"] = true },
+            BlockSuccessIds = { ["132298811847315"] = true },
+            ChargeTimeoutIds = { ["127506392754179"] = true },
+            UnstableEyeIds = { ["91495033241141"] = true, ["134037097890097"] = true },
+            EntangleHitIds = { ["129108619555351"] = true },
+            MassInfIds = { ["132331977491979"] = true, ["77100821793542"] = true },
+            OneXHitIds = { ["100321250424257"] = true },
+            StunEndedIds = { ["127453218558340"] = true },
+            PuddleStepIds = {
+                ["71022815159385"] = true, ["130947223480047"] = true,
+                ["100270933047659"] = true, ["117792027114817"] = true, ["119779162248488"] = true,
+                ["133859255428383"] = true, ["73908810748154"] = true,
+            },
+            CorruptEnergyIds = {
+                ["85454287620307"] = true, ["123269875109105"] = true,
+                ["108312478396518"] = true, ["96198271828971"] = true,
+            },
+            AscentMissIds = { ["92764078909748"] = true },
+            AscentExitIds = { ["117349805936188"] = true },
+            CryHitIds = { ["118681146051975"] = true },
+            PursuitHitIds = { ["110877859670130"] = true, ["122349424375883"] = true },
+            ChompIds = { ["119583605486352"] = true },
+            CorruptHitIds = { ["111104117703814"] = true },
+            WsoHitIds = { ["80919153988550"] = true },
+            WsoMissIds = { ["105442738366569"] = true, ["86451559088289"] = true },
+            PizzaMinionHitIds = { ["103736328206432"] = true },
+            PulsePosIds = { ["124629910282687"] = true },
+            ObservantChanIds = { ["125253972523701"] = true },
+            ObservantTpIds = { ["5066021887"] = true },
+            VoidRushHitIds = { ["83893550495660"] = true },
+            VoidRushSlamIds = { ["103260933771149"] = true },
+            NoliM1HitIds = { ["136406635725343"] = true },
+            NovaHitIds = { ["99558901806521"] = true, ["114767134633867"] = true },
+            SlasherHitIds = { ["101633163910404"] = true },
+            SlasherGashIds = { ["127648610882555"] = true },
+            SlasherEnrageIds = { ["112390922764994"] = true },
+            TwoTimeRespawnIds = { ["126570938457254"] = true },
+            HelperbotPulseIds = { ["100185762426837"] = true },
+            HelperbotInspireDoneIds = { ["111055614415234"] = true },
+        }
+
+        local assets = ReplicatedStorage:FindFirstChild("Assets")
+        if assets then
+            local groupName = if role == "killer" then "Killers" else "Survivors"
+            local groupFolder = assets:FindFirstChild(groupName)
+            local actorFolder = groupFolder and (groupFolder:FindFirstChild(actorName) or groupFolder:FindFirstChild(model.Name))
+            local baseCfgMod = actorFolder and actorFolder:FindFirstChild("Config")
+            if baseCfgMod and baseCfgMod:IsA("ModuleScript") then
+                local ok, cfg = pcall(require, baseCfgMod)
+                if ok then
+                    mergeProfileConfig(profile, cfg)
+                end
+            end
+
+            if skinName ~= "" then
+                local skinsRoot = assets:FindFirstChild("Skins")
+                local skinsGroup = skinsRoot and skinsRoot:FindFirstChild(groupName)
+                local actorSkins = skinsGroup and (skinsGroup:FindFirstChild(actorName) or skinsGroup:FindFirstChild(model.Name))
+                local skinFolder = actorSkins and actorSkins:FindFirstChild(skinName)
+                local skinCfgMod = skinFolder and skinFolder:FindFirstChild("Config")
+                if skinCfgMod and skinCfgMod:IsA("ModuleScript") then
+                    local ok, cfg = pcall(require, skinCfgMod)
+                    if ok then
+                        mergeProfileConfig(profile, cfg)
+                    end
+                end
+            end
+        end
+
+        locomotionProfileCache[cacheKey] = profile
+        local baseAttr = hum and tonumber(hum:GetAttribute("BaseSpeed"))
+        if baseAttr and baseAttr > 0 then
+            return baseAttr, profile.Sprint, profile
+        end
+        return profile.Walk, profile.Sprint, profile
+    end
+
+    local NEGATIVE_STATUS_KEYS = {
+        Stunned = true, Helpless = true, Slowness = true, Weakness = true, Vulnerable = true,
+        Resonance = true, Burning = true, Bleeding = true, Hemmorhage = true, Poisoned = true,
+        Corrupted = true, Subspaced = true, Creatures = true, Glitched = true, Atropa = true, Frozen = true,
+        Oblivious = true, Blindness = true, Hallucination = true, Confusion = true, Exhausted = true, Nausea = true,
+    }
+
+    local function getEffectiveDuration(model, statusKey, baseDuration)
+        if not baseDuration or baseDuration == math.huge then
+            return baseDuration
+        end
+        local dur = baseDuration
+        if NEGATIVE_STATUS_KEYS[statusKey] then
+            local mult = tonumber(model:GetAttribute("DebuffDurationMultiplier"))
+            if mult and mult > 0 then
+                dur *= mult
+            else
+                local actorName = model:GetAttribute("ActorName") or model.Name
+                if actorName == "Sixer" or actorName == "SixerMasked" then
+                    -- Hellforged Will: 25% reduction normally (0.75), 50% during Blood Hunt (0.50)
+                    dur *= (if workspace:GetAttribute("BloodHuntActive") == true then 0.50 else 0.75)
+                elseif actorName == "Golem" or string.find(tostring(actorName), "Golem", 1, true) then
+                    dur *= 0.50
+                end
+            end
+        end
+        return math.max(0.25, dur)
+    end
+
+    local function addInferredStatus(model, statusKey, level, duration, customStart, stackMax, forceLevel)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        st.Inferred = st.Inferred or {}
+        local now = os.clock()
+        local cur = st.Inferred[statusKey]
+        local lvl = math.max(1, math.round(tonumber(level) or 1))
+        local dur = getEffectiveDuration(model, statusKey, math.max(0.3, tonumber(duration) or 2))
+        if not forceLevel then
+            if stackMax and cur and now < cur.Until then
+                lvl = math.clamp(cur.Level + lvl, 1, stackMax)
+            elseif cur and now < cur.Until and cur.Level > lvl then
+                lvl = cur.Level
+            end
+        end
+        local startAt = customStart or now
+        local untilTime = startAt + dur
+        st.Inferred[statusKey] = { Level = lvl, StartAt = startAt, Duration = dur, Until = untilTime }
+    end
+
+    local function setTimerOverride(model, statusKey, duration, customStart)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        st.ActiveTimers = st.ActiveTimers or {}
+        local now = os.clock()
+        local startAt = customStart or now
+        local dur = getEffectiveDuration(model, statusKey, duration)
+        st.ActiveTimers[statusKey] = { StartAt = startAt, Duration = dur, Level = (st.ActiveTimers[statusKey] and st.ActiveTimers[statusKey].Level) or 1, Exact = true }
+    end
+
+    local function clearHallucination(model, now)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        now = now or os.clock()
+        if st.Inferred then
+            st.Inferred.Hallucination = nil
+        end
+        if st.ActiveTimers then
+            st.ActiveTimers.Hallucination = nil
+        end
+        st.HallucClearedUntil = now + 0.9
+    end
+
+    local function applyVoidRushHallucination(model, now)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        now = now or os.clock()
+        -- Dedupe within 1.2s so VoidRushWeakHit sound + VoidRushState attribute never double-stack Hit #1 to 3!
+        if st.LastVoidRushHallucAt and (now - st.LastVoidRushHallucAt) < 1.2 then
+            return
+        end
+        st.LastVoidRushHallucAt = now
+        st.HallucClearedUntil = nil
+        local cur = st.Inferred and st.Inferred.Hallucination
+        if cur and now < cur.Until then
+            -- Already hallucinating -> stacks up (+1 up to 3)
+            addInferredStatus(model, "Hallucination", math.clamp(cur.Level + 1, 2, 3), 20.0, now, nil, true)
+        else
+            -- First Void Rush hit -> Hallucination 2 (20s)
+            addInferredStatus(model, "Hallucination", 2, 20.0, now, nil, true)
+        end
+    end
+
+    local function refreshHemorrhageTimer(model, now)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        now = now or os.clock()
+        local dur = getEffectiveDuration(model, "Hemmorhage", 100.0)
+        st.HemoDuration = dur
+        st.HemoUntil = now + dur
+        if not st.HemoStackLevel then
+            st.HemoStackLevel = 1
+            st.HemoAppliedAt = now
+        end
+    end
+
+    local function bumpHemorrhageStack(model, dedupeKey, dedupeSec)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        local now = os.clock()
+        -- Always refresh 100s Hemorrhage duration on Demonic Pursuit hit
+        refreshHemorrhageTimer(model, now)
+        st.HemoPursuitHit = true
+        -- NEVER stack 1 -> 2 on the initial Hemorrhage application hit! Wait until Survivor already had Hemorrhage >= 2.0s.
+        if model:GetAttribute("HemmorhageProgress") == nil then
+            return
+        end
+        if st.HemoAppliedAt and (now - st.HemoAppliedAt) < 2.0 then
+            st.HemoStackLevel = math.max(st.HemoStackLevel or 1, 1)
+            return
+        end
+        if dedupeKey then
+            st.HemoDedupe = st.HemoDedupe or {}
+            if st.HemoDedupe[dedupeKey] and (now - st.HemoDedupe[dedupeKey]) < (dedupeSec or 1.5) then
+                return
+            end
+            st.HemoDedupe[dedupeKey] = now
+        end
+        st.HemoStackLevel = math.clamp((st.HemoStackLevel or 1) + 1, 1, 3)
+    end
+
+    local function bumpPoisonStack(model, addLevels, duration, setExactLevel)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        local now = os.clock()
+        -- Dedupe Sound + HealthChanged for the exact same hit (fixes 1x1x1x1 Slash giving Poison 2 instead of Poison 1!)
+        if not setExactLevel and st.LastPoisonBumpAt and (now - st.LastPoisonBumpAt) < 0.55 then
+            return
+        end
+        st.LastPoisonBumpAt = now
+        local dur = getEffectiveDuration(model, "Poisoned", duration or 5.0)
+        if setExactLevel then
+            local cur = (st.PoisonStackUntil and now < st.PoisonStackUntil and st.PoisonStackLevel) or 0
+            st.PoisonStackLevel = math.clamp(math.max(cur, setExactLevel), 1, 5)
+        else
+            local cur = (st.PoisonStackUntil and now < st.PoisonStackUntil and st.PoisonStackLevel) or 0
+            st.PoisonStackLevel = math.clamp(cur + (addLevels or 1), 1, 5)
+        end
+        st.PoisonStackDur = dur
+        st.PoisonStackUntil = now + dur
+        setTimerOverride(model, "Poisoned", dur, now)
+    end
+
+    local function bumpGlitchedStack(model, addLevels, duration, dedupeSec)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        local now = os.clock()
+        if st.LastGlitchBumpAt and (now - st.LastGlitchBumpAt) < (dedupeSec or 0.50) then
+            return
+        end
+        st.LastGlitchBumpAt = now
+        addInferredStatus(model, "Glitched", addLevels or 1, duration or 5.0, now, 5)
+    end
+
+    local function applySlasherSlashBleed(targetModel, kSt, now)
+        local tSt = targetModel and trackedStatus[targetModel] or nil
+        if not tSt then
+            return
+        end
+        now = now or os.clock()
+        local recentBehead = kSt and kSt.LastSlasherBeheadAt and (now - kSt.LastSlasherBeheadAt) < 1.15
+        local recentGash = kSt and kSt.LastSlasherGashAt and (now - kSt.LastSlasherGashAt) < 3.5
+        if recentBehead or recentGash or targetModel:GetAttribute("AbilitiesDisabled") == true then
+            return
+        end
+        -- Dedupe Slasher Hit sound + HealthChanged within 0.45s so one Slash never double-stacks
+        if tSt.LastSlasherBleedAt and (now - tSt.LastSlasherBleedAt) < 0.45 then
+            return
+        end
+        tSt.LastSlasherBleedAt = now
+        -- Snapshot pre-bump Bleeding so if Behead's AbilitiesDisabled replicates 1 frame later we cleanly revert
+        local prevEntry = tSt.Inferred and tSt.Inferred.Bleeding
+        if prevEntry and now < prevEntry.Until then
+            tSt.PrevBleedBeforeBump = {
+                At = now,
+                Entry = { Level = prevEntry.Level, StartAt = prevEntry.StartAt, Duration = prevEntry.Duration, Until = prevEntry.Until },
+            }
+        else
+            tSt.PrevBleedBeforeBump = { At = now, Entry = nil }
+        end
+        tSt.TickBleed = nil
+        addInferredStatus(targetModel, "Bleeding", 1, 5.0, now, 5)
+    end
+
+    local function applyObservantHallucinationFromPos(tpPos)
+        if not tpPos then
+            return
+        end
+        local now = os.clock()
+        -- Exact Noli.Config.ObservantStatusThresholds = { 20, 60, 100, inf }, Key3 = Key2 - 1, Duration = 15s
+        for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+            local sr = s:FindFirstChild("HumanoidRootPart")
+            if sr and sr:IsA("BasePart") then
+                local d = (sr.Position - tpPos).Magnitude
+                local lvl = 0
+                if d >= 100 then
+                    lvl = 3
+                elseif d >= 60 then
+                    lvl = 2
+                elseif d >= 20 then
+                    lvl = 1
+                end
+                if lvl > 0 then
+                    local sSt = trackedStatus[s]
+                    if sSt then
+                        sSt.HallucClearedUntil = nil
+                    end
+                    addInferredStatus(s, "Hallucination", lvl, 15.0, now)
+                end
+            end
+        end
+    end
+
+    local function findNearestStatusModel(folder, pos, maxDist, excludeModel)
+        local best, bestD = nil, maxDist or 20
+        for _, ch in ipairs(folder:GetChildren()) do
+            if ch ~= excludeModel and getTrackedStatusRole(ch) then
+                local root = ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head")
+                if root and root:IsA("BasePart") then
+                    local d = (root.Position - pos).Magnitude
+                    if d <= bestD then
+                        bestD = d
+                        best = ch
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    local function startPendingCola(model, isItemCola, elapsedOffset)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        local now = os.clock()
+        local offset = math.max(0, tonumber(elapsedOffset) or 0)
+        if st.PendingSpeed and st.PendingSpeed.IsItem == isItemCola and (now - (st.PendingSpeed.CreatedAt or 0)) < 2.2 then
+            return
+        end
+        if isItemCola then
+            -- Item Bloxy Cola: 4.0s drink -> Speed 2 (10s), or Speed 1 (10s) in LMS; cancels if hit or unequipped
+            st.PendingSpeed = {
+                IsItem = true,
+                CancelOnHit = true,
+                CreatedAt = now - offset,
+                StartsAt = now + math.max(0, 4.0 - offset),
+                Duration = 10.0,
+            }
+        else
+            -- Noob Bloxy Cola ability: ~2.1s drink -> Speed 1 (7s); snaps immediately when velocity jumps!
+            st.PendingSpeed = {
+                IsItem = false,
+                CancelOnHit = false,
+                CreatedAt = now - offset,
+                StartsAt = now + math.max(0, 2.25 - offset),
+                Level = 1,
+                Duration = 7.0,
+            }
+        end
+    end
+
+    local function startElliotRushHourWindow(model)
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        local now = os.clock()
+        -- Strict guard: NEVER re-trigger mid-Rush Hour (prevents RushLoop from stretching 4s into 8s+!)
+        if st.RushHour and now < (st.RushHour.Until + 1.0) then
+            return
+        end
+        -- Official Elliot spec: empowered only when Killer is within 85 studs; unempowered does NOT consume charges or apply Exhausted
+        local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+        local empowered = root and root:IsA("BasePart") and (findNearestStatusModel(KillersFolder, root.Position, 85, model) ~= nil)
+        local charges = if empowered then math.clamp(st.ElliotCharges or 1, 1, 3) else 1
+        st.RushHour = { StartAt = now, Duration = 4.0, Until = now + 4.0, ChargeLevel = charges, MeasuredLevel = nil, Empowered = empowered == true }
+        if empowered then
+            st.ElliotCharges = 1
+        end
+    end
+
+    local function onStatusSoundTriggered(model, sound)
+        if not model or not sound or not sound:IsA("Sound") then
+            return
+        end
+        if not sound.IsPlaying and sound.TimePosition <= 0 and sound.Volume <= 0.01 then
+            return
+        end
+        if sound.TimePosition > 2.5 then
+            return
+        end
+        local now = os.clock()
+        local lastFired = tonumber(sound:GetAttribute("__FT_StatusSndFiredAt"))
+        if lastFired and (now - lastFired) < 0.35 then
+            return
+        end
+
+        local role = getTrackedStatusRole(model)
+        if not role then
+            return
+        end
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        local _, _, profile = getLocomotionProfile(model, role, hum)
+        local actorName = model:GetAttribute("ActorName") or model.Name
+        local sid = normalizeAssetId(sound.SoundId)
+        local sName = sound.Name
+        local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+        local pos = root and root:IsA("BasePart") and root.Position or nil
+        local matched = true
+
+        -- Elliot Rush Hour -> 4.0s window; 1 charge = Spd 1, 2 charges = Spd 2, 3 charges = Spd 3 (refined by velocity)
+        if (sid and profile.RushSoundIds[sid]) or sName == "RushHourStart" then
+            startElliotRushHourWindow(model)
+        -- Elliot Pizza Eaten -> stacks Elliot's Rush Hour charge (+1 up to 3)
+        elseif sid == "18196908747" or sName == "PizzaEaten" then
+            for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+                if (surv:GetAttribute("ActorName") or surv.Name) == "Elliot" then
+                    local eSt = trackedStatus[surv]
+                    if eSt then
+                        eSt.ElliotCharges = math.clamp((eSt.ElliotCharges or 1) + 1, 1, 3)
+                    end
+                end
+            end
+        -- Item Bloxy Cola drink sound (118885902688670 on Head) -> 4s drink -> Speed 2 (10s) / Speed 1 LMS
+        elseif sid == "118885902688670" then
+            startPendingCola(model, true, sound.TimePosition)
+        -- Noob Bloxy Cola ability windup -> Speed 1 (7s)
+        elseif (sid and profile.NoobColaSoundIds[sid]) or sName == "BloxyColaWindup" then
+            startPendingCola(model, false, sound.TimePosition)
+        -- Noob Slateskin End -> Speed 2 (2.5s); Manual Cancel -> Speed 1 (2.5s)
+        elseif (sid and profile.SlateskinEndIds[sid]) or sName == "SlateskinEnd" then
+            addInferredStatus(model, "Speed", 2, 2.5)
+        elseif (sid and profile.SlateskinCancelIds[sid]) or sName == "SlateskinManualCancel" then
+            addInferredStatus(model, "Speed", 1, 2.5)
+        -- Guest 1337 Block Success -> Speed 1 (2s) on Guest + Slowness 3 (1s) on Killer
+        elseif (sid and profile.BlockSuccessIds[sid]) or sName == "BlockSuccess" then
+            addInferredStatus(model, "Speed", 1, 2.0)
+            if pos then
+                local k = findNearestStatusModel(KillersFolder, pos, 16, model)
+                if k then
+                    addInferredStatus(k, "Slowness", 3, 1.0)
+                end
+            end
+        -- Guest 1337 Charge Timeout -> Slowness 2 (4s)
+        elseif (sid and profile.ChargeTimeoutIds[sid]) or sName == "ChargingTimeout" then
+            addInferredStatus(model, "Slowness", 2, 4.0)
+        -- 1x1x1x1 Unstable Eye -> Official spec: Speed 2 for 1.0s + Blindness 2 for 7.0s!
+        elseif (sid and profile.UnstableEyeIds[sid]) or sName == "UnstableEyeActivate" or sName == "UnstableEyeMode" then
+            addInferredStatus(model, "Speed", 2, 1.0)
+            addInferredStatus(model, "Blindness", 2, 7.0)
+        -- 1x1x1x1 Mass Infection cast -> mark timestamp so close-range 20-dmg hit gives Poisoned 5 (3s)
+        elseif (sid and profile.MassInfIds[sid]) or sName == "MassInfectionActivate" then
+            local st = trackedStatus[model]
+            if st then st.LastMassInfAt = now end
+        -- 1x1x1x1 Entanglement Hit -> Speed 2 (3s) on 1x1x1x1 + Helpless 1 (5s) & Glitched 1 (5s) on Survivor
+        elseif (sid and profile.EntangleHitIds[sid]) or sName == "EntanglementHit" then
+            if role == "survivor" then
+                setTimerOverride(model, "Helpless", 5.0, now)
+                bumpGlitchedStack(model, 1, 5.0, 0.45)
+                local kName, kModel = getActiveKillerName()
+                if kModel and (kName == "1x1x1x1" or kName == "1x1x1x1Masked") then
+                    addInferredStatus(kModel, "Speed", 2, 3.0)
+                end
+            elseif pos then
+                addInferredStatus(model, "Speed", 2, 3.0)
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 90, model)
+                if s then
+                    setTimerOverride(s, "Helpless", 5.0, now)
+                    bumpGlitchedStack(s, 1, 5.0, 0.45)
+                end
+            end
+        -- 1x1x1x1 Slash Hit -> Poisoned stacks +1 (5s) + Glitched stacks +1 (5s, deduped!)
+        elseif (actorName == "1x1x1x1" or actorName == "1x1x1x1Masked") and ((sid and profile.OneXHitIds[sid]) or sName == "Hit") then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 16, model)
+                if s then
+                    bumpPoisonStack(s, 1, 5.0)
+                    bumpGlitchedStack(s, 1, 5.0, 0.50)
+                end
+            end
+        -- John Doe Digital Footprint stepped on -> Slowness 2 (10s) + Corrupted 1 (10s) on Survivor, Speed 1 (10s) on John Doe
+        elseif (sid and profile.PuddleStepIds[sid]) or sName == "PuddleStepped" then
+            if role == "survivor" then
+                local sSt = trackedStatus[model]
+                if sSt then sSt.FootprintCorruptUntil = now + 10.0 end
+                addInferredStatus(model, "Slowness", 2, 10.0)
+                setTimerOverride(model, "Corrupted", 10.0, now)
+            end
+            local kName, kModel = getActiveKillerName()
+            if kModel and kName == "JohnDoe" then
+                addInferredStatus(kModel, "Speed", 1, 10.0)
+            end
+        -- John Doe Corrupt Energy cast -> mark spike window (15s) so any Spike hit gives John Doe Speed 1 (6s)
+        elseif (actorName == "JohnDoe") and ((sid and profile.CorruptEnergyIds[sid]) or sName == "CorruptEnergy" or sName == "CorruptEnergySummon") then
+            local st = trackedStatus[model]
+            if st then st.LastCorruptEnergyAt = now end
+        -- John Doe Unstoppable StunEnded -> Speed 1 for (3 + living Sentinels) seconds!
+        elseif (sid and profile.StunEndedIds[sid]) or sName == "StunEnded" then
+            addInferredStatus(model, "Speed", 1, 3.0 + countLivingSentinels())
+        -- Slasher Raging Pace start -> suppress velocity Speed while Enraged (EnragedSpeed=19 walk)
+        elseif (actorName == "Slasher" or actorName == "Jason" or actorName == "SlasherMasked") and ((sid and profile.SlasherEnrageIds[sid]) or sName == "EnragedStart") then
+            local st = trackedStatus[model]
+            if st then
+                st.SuppressVelSpeedUntil = now + 14.0
+                st.VelSpeed = nil
+            end
+        -- Slasher Behead (ONLY match explicit "Behead" sound name if not the shared Swing ID 112809109188560; primary detection is Behead anim in updateKillerGlobalTrackers!)
+        elseif (actorName == "Slasher" or actorName == "Jason" or actorName == "SlasherMasked") and sName == "Behead" and sid ~= "112809109188560" then
+            local st = trackedStatus[model]
+            if st then st.LastSlasherBeheadAt = now end
+            addInferredStatus(model, "Slowness", 1, 2.0)
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 18, model)
+                if s then
+                    setTimerOverride(s, "Helpless", 8.0, now)
+                end
+            end
+        -- Slasher Gashing Wound Hit -> marks Gashing timestamp so NO Bleeding is falsely applied!
+        elseif (actorName == "Slasher" or actorName == "Jason" or actorName == "SlasherMasked") and ((sid and profile.SlasherGashIds[sid]) or sName == "GashingWoundHit") then
+            local st = trackedStatus[model]
+            if st then st.LastSlasherGashAt = now end
+        -- Slasher normal Slash Hit -> Bleeding 1..5 stackable (5.0s) ONLY when NOT Behead and NOT Gashing Wound!
+        elseif (actorName == "Slasher" or actorName == "Jason" or actorName == "SlasherMasked") and ((sid and profile.SlasherHitIds[sid]) or sName == "Hit") then
+            local st = trackedStatus[model]
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 16, model)
+                if s then
+                    applySlasherSlashBleed(s, st, now)
+                end
+            end
+        -- Two Time Second Life Respawn -> Speed 2 (6s) + Vulnerable 5 (12s)
+        elseif actorName == "TwoTime" and ((sid and profile.TwoTimeRespawnIds[sid]) or sName == "Respawn") then
+            addInferredStatus(model, "Speed", 2, 6.0, now)
+            setTimerOverride(model, "Vulnerable", 12.0, now)
+        -- Nosferatu Ascension Dive Miss -> Slowness 3 + Helpless 1 (3s); Manual Exit -> Slowness 3 + Helpless 1 (4s)
+        elseif (sid and profile.AscentMissIds[sid]) or sName == "AscentBiteMiss" then
+            addInferredStatus(model, "Slowness", 3, 3.0)
+            setTimerOverride(model, "Helpless", 3.0, now)
+        elseif (sid and profile.AscentExitIds[sid]) or sName == "AscentDetransform" then
+            addInferredStatus(model, "Slowness", 3, 4.0)
+            setTimerOverride(model, "Helpless", 4.0, now)
+        -- Sixer Demonic Pursuit Hit / Cutscene -> Hemorrhage stacks ONLY if Survivor already had Hemorrhage (1st hit stays 1!)
+        elseif (actorName == "Sixer" or actorName == "SixerMasked") and ((sid and profile.PursuitHitIds[sid]) or sName == "DemonicPursuitHit" or sName == "DemonicPursuitCutscene") then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 22, model)
+                if s then
+                    bumpHemorrhageStack(s, "Pursuit", 2.0)
+                end
+            end
+        -- Sixer Infernal Cry Hit -> Official spec: Blindness 2 (4s / 6s BloodHunt) on Survivor + Speed 1 (2s) & Strength 1 (6s) on Sixer in BloodHunt
+        elseif (sid and profile.CryHitIds[sid]) or sName == "CryHit" then
+            local bh = workspace:GetAttribute("BloodHuntActive") == true
+            local blindDur = if bh then 6.0 else 4.0
+            if model.Parent == SurvivorsFolder then
+                addInferredStatus(model, "Blindness", 2, blindDur)
+            elseif pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 75, model)
+                if s then
+                    addInferredStatus(s, "Blindness", 2, blindDur)
+                end
+                if bh then
+                    addInferredStatus(model, "Speed", 1, 2.0)
+                    addInferredStatus(model, "Strength", 1, 6.0)
+                end
+            end
+        -- c00lkidd Corrupt Nature Hit -> Slowness 1 (4s)
+        elseif (sid and profile.CorruptHitIds[sid]) or sName == "CorruptHit" then
+            if model.Parent == SurvivorsFolder then
+                addInferredStatus(model, "Slowness", 1, 4.0)
+            elseif pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 22, model)
+                if s then
+                    addInferredStatus(s, "Slowness", 1, 4.0)
+                end
+            end
+        -- c00lkidd Walkspeed Override Hit -> Burning 1 (8s); Miss/Collide -> Slowness 1 (3s) + Helpless 1 (3s)
+        elseif (sid and profile.WsoHitIds[sid]) or sName == "WalkspeedOverrideHit" then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 18, model)
+                if s then
+                    setTimerOverride(s, "Burning", 8.0, now)
+                end
+            end
+        elseif (sid and profile.WsoMissIds[sid]) or sName == "WalkspeedOverrideTimeout" or sName == "WalkspeedOverrideCollide" then
+            addInferredStatus(model, "Slowness", 1, 3.0)
+            setTimerOverride(model, "Helpless", 3.0, now)
+        -- c00lkidd Pizza Delivery Minion Hit -> Burning 3 (3s) + Slowness 1 (3s)
+        elseif (sid and profile.PizzaMinionHitIds[sid]) or sName == "PizzaDeliveryMinionHit" then
+            if model.Parent == SurvivorsFolder then
+                addInferredStatus(model, "Slowness", 1, 3.0)
+                addInferredStatus(model, "Burning", 3, 3.0)
+            elseif pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 14, model)
+                if s then
+                    addInferredStatus(s, "Slowness", 1, 3.0)
+                    addInferredStatus(s, "Burning", 3, 3.0)
+                end
+            end
+        -- Helperbot Pulse release / positive hit -> Regen 1 for exact Pulse level duration (Lv1=5s, Lv2=6s, Lv3=7s)!
+        elseif (sid and profile.HelperbotPulseIds[sid]) or sid == "100185762426837" or sName == "Pulse" then
+            if actorName == "Helperbot" then
+                markHelperbotPulseReleased(model, now)
+            end
+        elseif (sid and profile.HelperbotInspireDoneIds[sid]) or sid == "111055614415234" or sName == "InspireBarDone" then
+            if actorName == "Helperbot" then
+                bumpHelperbotPulseCharge(model, now)
+            else
+                for _, hb in ipairs(SurvivorsFolder:GetChildren()) do
+                    if (hb:GetAttribute("ActorName") or hb.Name) == "Helperbot" then
+                        bumpHelperbotPulseCharge(hb, now)
+                    end
+                end
+            end
+        elseif (sid and profile.PulsePosIds[sid]) or sName == "PulseHitPositive" then
+            if model.Parent == SurvivorsFolder and (model:GetAttribute("ActorName") or model.Name) ~= "Veeronica" then
+                local dur = getHelperbotPulseDuration()
+                local st = trackedStatus[model]
+                if st then st.TickRegen = nil end
+                addInferredStatus(model, "Regeneration", 1, dur, now)
+            end
+        -- Noli Observant Teleport -> exact ObservantStatusThresholds Hallucination 1/2/3 (15s)
+        elseif (actorName == "Noli" or actorName == "NoliMasked") and ((sid and profile.ObservantTpIds[sid]) or sName == "Teleport") then
+            if pos then
+                applyObservantHallucinationFromPos(pos)
+            end
+        elseif (actorName == "Noli" or actorName == "NoliMasked") and ((sid and profile.ObservantChanIds[sid]) or sName == "ObservantTeleportChannel") then
+            local st = trackedStatus[model]
+            if st then
+                st.PendingObservantAt = now + 1.48
+            end
+        -- Noli Void Rush Slam (Cutscene) OR Noli M1 (Stab Hit) -> Hallucination ENDS INSTANTLY!
+        elseif (actorName == "Noli" or actorName == "NoliMasked") and ((sid and profile.VoidRushSlamIds[sid]) or sName == "VoidRushCutscene" or (sid and profile.NoliM1HitIds[sid]) or sName == "Hit") then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 20, model)
+                if s then
+                    clearHallucination(s, now)
+                end
+            end
+        -- Noli Void Rush Weak Hit -> Hallucination 2 (20s) on first hit, then stacks to 3 on repeat hit
+        elseif (actorName == "Noli" or actorName == "NoliMasked") and ((sid and profile.VoidRushHitIds[sid]) or string.sub(sName, 1, 15) == "VoidRushWeakHit") then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 20, model)
+                if s then
+                    applyVoidRushHallucination(s, now)
+                end
+            end
+        else
+            matched = false
+        end
+
+        if matched then
+            sound:SetAttribute("__FT_StatusSndFiredAt", now)
+        end
+    end
+
+    local function checkTripwireTriggerAttr(model, attrName)
+        if string.sub(attrName, 1, 19) ~= "TripwireTriggerTime" then
+            return
+        end
+        local ts = tonumber(model:GetAttribute(attrName))
+        if not ts then
+            return
+        end
+        local st = trackedStatus[model]
+        if not st then
+            return
+        end
+        st.SeenTripwireTimes = st.SeenTripwireTimes or {}
+        if st.SeenTripwireTimes[attrName] == ts then
+            return
+        end
+        st.SeenTripwireTimes[attrName] = ts
+        local serverNow = workspace:GetServerTimeNow()
+        local age = serverNow - ts
+        if age < -5 or age > 4.2 then
+            local altAge = os.time() - ts
+            if altAge >= -2 and altAge <= 4.2 then
+                age = math.max(0, altAge)
+            else
+                return
+            end
+        end
+        local elapsed = math.max(0, age)
+        local tripDur = 4.0 * getTaphMultiPenalty()
+        if elapsed < tripDur then
+            addInferredStatus(model, "Slowness", 2, tripDur, os.clock() - elapsed)
+        end
+    end
+
+    -- World-level Sound Watcher (catches CorruptHit, PizzaEaten, CryHit, SentryShoot, PulseHitPositive, etc. parented to workspace/projectiles!)
+    local SENTRY_SHOOT_IDS = {
+        ["137901710960210"] = true, ["123493026071120"] = true, ["122905010704192"] = true,
+        ["129710089400477"] = true, ["137224384595390"] = true, ["109839501511359"] = true,
+    }
+    local function getWorldSoundPos(snd)
+        local par = snd.Parent
+        if par then
+            if par:IsA("Attachment") then
+                return par.WorldPosition
+            elseif par:IsA("BasePart") then
+                return par.Position
+            elseif par:IsA("Model") then
+                local pp = par.PrimaryPart or par:FindFirstChildWhichIsA("BasePart")
+                if pp then return pp.Position end
+            end
+        end
+        return nil
+    end
+    local function handleWorldSound(snd)
+        if not snd or not snd:IsA("Sound") then
+            return
+        end
+        if snd:IsDescendantOf(SurvivorsFolder) or snd:IsDescendantOf(KillersFolder) then
+            return
+        end
+        local now = os.clock()
+        if tonumber(snd:GetAttribute("__FT_WorldSndDone")) then
+            return
+        end
+        local sid = normalizeAssetId(snd.SoundId)
+        local sName = snd.Name
+        local pos = getWorldSoundPos(snd)
+        local matched = true
+
+        -- c00lkidd Corrupt Nature hit -> Slowness 1 (4s)
+        if sid == "111104117703814" or sName == "CorruptHit" then
+            local target = if pos then findNearestStatusModel(SurvivorsFolder, pos, 28) else nil
+            if target then
+                addInferredStatus(target, "Slowness", 1, 4.0)
+            end
+        -- Elliot Pizza Eaten -> stack Elliot Rush Hour charge (+1 up to 3)
+        elseif sid == "18196908747" or sName == "PizzaEaten" then
+            for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+                if (surv:GetAttribute("ActorName") or surv.Name) == "Elliot" and trackedStatus[surv] then
+                    trackedStatus[surv].ElliotCharges = math.clamp((trackedStatus[surv].ElliotCharges or 1) + 1, 1, 3)
+                end
+            end
+        -- Helperbot Pulse release / charge done / hit (world-parented sounds!)
+        elseif sid == "100185762426837" or sName == "Pulse" then
+            local hb = if pos then findNearestStatusModel(SurvivorsFolder, pos, 20) else nil
+            if hb and (hb:GetAttribute("ActorName") or hb.Name) == "Helperbot" then
+                markHelperbotPulseReleased(hb, now)
+            else
+                for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+                    if (s:GetAttribute("ActorName") or s.Name) == "Helperbot" then
+                        markHelperbotPulseReleased(s, now)
+                    end
+                end
+            end
+        elseif sid == "111055614415234" or sName == "InspireBarDone" then
+            for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+                if (s:GetAttribute("ActorName") or s.Name) == "Helperbot" then
+                    bumpHelperbotPulseCharge(s, now)
+                end
+            end
+        elseif sid == "124629910282687" or sName == "PulseHitPositive" then
+            local target = if pos then findNearestStatusModel(SurvivorsFolder, pos, 25) else nil
+            if target and (target:GetAttribute("ActorName") or target.Name) ~= "Veeronica" then
+                local st = trackedStatus[target]
+                if st then st.TickRegen = nil end
+                addInferredStatus(target, "Regeneration", 1, getHelperbotPulseDuration(), now)
+            end
+        -- Sixer Infernal Cry hit (parented to workspace!) -> Blindness 2 (4s / 6s) + BloodHunt Sixer buffs
+        elseif sid == "118681146051975" or sName == "CryHit" then
+            local bh = workspace:GetAttribute("BloodHuntActive") == true
+            local kName, kModel = getActiveKillerName()
+            if bh and kModel and (kName == "Sixer" or kName == "SixerMasked") then
+                addInferredStatus(kModel, "Speed", 1, 2.0)
+                addInferredStatus(kModel, "Strength", 1, 6.0)
+            end
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 30)
+                if s then
+                    addInferredStatus(s, "Blindness", 2, if bh then 6.0 else 4.0)
+                end
+            end
+        -- 1x1x1x1 Entanglement Hit -> Speed 2 (3s) on 1x1x1x1 + Helpless 1 (5s) & Glitched 1 (5s) on Survivor
+        elseif sid == "129108619555351" or sName == "EntanglementHit" then
+            local kName, kModel = getActiveKillerName()
+            if kModel and (kName == "1x1x1x1" or kName == "1x1x1x1Masked") then
+                addInferredStatus(kModel, "Speed", 2, 3.0)
+            end
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 25)
+                if s then
+                    setTimerOverride(s, "Helpless", 5.0, now)
+                    bumpGlitchedStack(s, 1, 5.0, 0.45)
+                end
+            end
+        -- John Doe Digital Footprint stepped sound (base + all John Doe skin overrides)
+        elseif sid == "71022815159385" or sid == "130947223480047"
+            or sid == "100270933047659" or sid == "117792027114817" or sid == "119779162248488"
+            or sid == "133859255428383" or sid == "73908810748154"
+            or sName == "PuddleStepped"
+        then
+            local kName, kModel = getActiveKillerName()
+            if kModel and kName == "JohnDoe" then
+                addInferredStatus(kModel, "Speed", 1, 10.0)
+            end
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 20)
+                if s then
+                    if trackedStatus[s] then trackedStatus[s].FootprintCorruptUntil = now + 10.0 end
+                    addInferredStatus(s, "Slowness", 2, 10.0)
+                    setTimerOverride(s, "Corrupted", 10.0, now)
+                end
+            end
+        -- John Doe Corrupt Energy spike summon sound in workspace -> mark spike window (15s)
+        elseif sid == "123269875109105" or sid == "108312478396518" or sid == "96198271828971" or sName == "CorruptEnergySummon" then
+            local kName, kModel = getActiveKillerName()
+            if kModel and kName == "JohnDoe" and trackedStatus[kModel] then
+                trackedStatus[kModel].LastCorruptEnergyAt = now
+            end
+        -- c00lkidd Pizza Delivery Minion Hit -> Burning 3 (3s) + Slowness 1 (3s)
+        elseif sid == "103736328206432" or sName == "PizzaDeliveryMinionHit" then
+            if pos then
+                local s = findNearestStatusModel(SurvivorsFolder, pos, 18)
+                if s then
+                    addInferredStatus(s, "Slowness", 1, 3.0)
+                    addInferredStatus(s, "Burning", 3, 3.0)
+                end
+            end
+        -- Builderman Sentry Shoot -> Slowness 2 (1s) on Killer (or Slowness 1 if >1 Builderman alive)
+        elseif sid and SENTRY_SHOOT_IDS[sid] then
+            if pos then
+                local k = findNearestStatusModel(KillersFolder, pos, 68)
+                if k then
+                    local lvl = if countLivingSurvivorsByActor("Builderman") > 1 then 1 else 2
+                    addInferredStatus(k, "Slowness", lvl, 1.0)
+                end
+            end
+        else
+            matched = false
+        end
+
+        if matched then
+            snd:SetAttribute("__FT_WorldSndDone", now)
+        end
+    end
+
+    ToolkitState.connect(workspace.DescendantAdded, function(d)
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        if d:IsA("Sound") then
+            handleWorldSound(d)
+        end
+    end)
+
+    -- SoundService watcher: catches client-parented PuddleStepped (JohnDoe) AND InspireBarDone / Pulse (Helperbot)!
+    local SoundServiceRef = game:GetService("SoundService")
+    ToolkitState.connect(SoundServiceRef.ChildAdded, function(d)
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        if d:IsA("Sound") then
+            local now = os.clock()
+            local sid = normalizeAssetId(d.SoundId)
+            if sid == "71022815159385" or sid == "130947223480047"
+                or sid == "100270933047659" or sid == "117792027114817" or sid == "119779162248488"
+                or sid == "133859255428383" or sid == "73908810748154"
+                or d.Name == "PuddleStepped"
+            then
+                local kName, kModel = getActiveKillerName()
+                if kModel and kName == "JohnDoe" then
+                    addInferredStatus(kModel, "Speed", 1, 10.0)
+                end
+            elseif sid == "111055614415234" or d.Name == "InspireBarDone" then
+                for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+                    if (s:GetAttribute("ActorName") or s.Name) == "Helperbot" then
+                        bumpHelperbotPulseCharge(s, now)
+                    end
+                end
+            elseif sid == "100185762426837" or d.Name == "Pulse" then
+                for _, s in ipairs(SurvivorsFolder:GetChildren()) do
+                    if (s:GetAttribute("ActorName") or s.Name) == "Helperbot" then
+                        markHelperbotPulseReleased(s, now)
+                    end
+                end
+            end
+        end
+    end)
+
+    local function wireStatusModelEvents(model)
+        if not model or model:GetAttribute("__FT_StatusHookGen") == executionGeneration then
+            return
+        end
+        model:SetAttribute("__FT_StatusHookGen", executionGeneration)
+
+        local function hookSnd(snd)
+            if not snd:IsA("Sound") or snd:GetAttribute("__FT_StatusSndGen") == executionGeneration then
+                return
+            end
+            snd:SetAttribute("__FT_StatusSndGen", executionGeneration)
+            local function check()
+                if genv.__ForsakenToolkitGeneration == executionGeneration and not Library.Unloaded then
+                    onStatusSoundTriggered(model, snd)
+                end
+            end
+            ToolkitState.connect(snd.Played, check)
+            ToolkitState.connect(snd:GetPropertyChangedSignal("IsPlaying"), check)
+            check()
+        end
+
+        for _, d in ipairs(model:GetDescendants()) do
+            if d:IsA("Sound") then
+                hookSnd(d)
+            end
+        end
+        ToolkitState.connect(model.DescendantAdded, function(d)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            if d:IsA("Sound") then
+                hookSnd(d)
+                local sfxStatus = string.match(d.Name, "^(.+)StatusSFX$")
+                if sfxStatus and STATUS_STYLES[sfxStatus] then
+                    local st = trackedStatus[model]
+                    if st and (not st.ActiveTimers or not st.ActiveTimers[sfxStatus] or not st.ActiveTimers[sfxStatus].Exact) then
+                        setTimerOverride(model, sfxStatus, STATUS_DEFAULT_DURATIONS[sfxStatus] or 8.0, os.clock())
+                    end
+                end
+            elseif d:IsA("ParticleEmitter") and CORRUPT_FX_NAMES[d.Name] then
+                -- Start/refresh Corrupted timer immediately on particle spawn (3s Trail default; 10s if Footprint)
+                local st = trackedStatus[model]
+                if st then
+                    local now = os.clock()
+                    local isFp = st.FootprintCorruptUntil and now < st.FootprintCorruptUntil
+                    local curC = st.ActiveTimers and st.ActiveTimers.Corrupted
+                    if not curC or (not isFp and (now - curC.StartAt) > 0.55) then
+                        setTimerOverride(model, "Corrupted", if isFp then 10.0 else 3.0, now)
+                    end
+                end
+            end
+        end)
+
+        -- Watch TripwireTriggerTime*, VoidRushState, AbilitiesDisabled (Helpless), Stunned, HemmorhageProgress
+        for attrName in pairs(model:GetAttributes()) do
+            checkTripwireTriggerAttr(model, attrName)
+        end
+        ToolkitState.connect(model.AttributeChanged, function(attrName)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            checkTripwireTriggerAttr(model, attrName)
+            local st = trackedStatus[model]
+            local now = os.clock()
+            if attrName == "VoidRushState" then
+                local vr = model:GetAttribute("VoidRushState")
+                if vr == "Hit" or vr == "Combo" then
+                    local root = model:FindFirstChild("HumanoidRootPart")
+                    if root and root:IsA("BasePart") then
+                        local hitSurv = findNearestStatusModel(SurvivorsFolder, root.Position, 18, model)
+                        if hitSurv then
+                            applyVoidRushHallucination(hitSurv, now)
+                        end
+                    end
+                end
+            elseif attrName == "Stunned" then
+                if st and st.ActiveTimers then
+                    if model:GetAttribute("Stunned") == true then
+                        local dur = if model.Name == "JohnDoe" then 2.175 else 3.5
+                        setTimerOverride(model, "Stunned", dur, now)
+                    else
+                        st.ActiveTimers.Stunned = nil
+                    end
+                end
+            elseif attrName == "AbilitiesDisabled" then
+                if st then
+                    if model:GetAttribute("AbilitiesDisabled") == true then
+                        -- If Behead's AbilitiesDisabled replicated 1 frame after a 25-dmg Slasher hit, cleanly revert the pre-bump Bleeding state!
+                        if st.PrevBleedBeforeBump and (now - st.PrevBleedBeforeBump.At) < 0.65 then
+                            local kName = getActiveKillerName()
+                            if kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked" then
+                                st.Inferred = st.Inferred or {}
+                                st.Inferred.Bleeding = st.PrevBleedBeforeBump.Entry
+                                st.PrevBleedBeforeBump = nil
+                            end
+                        end
+                        if not st.ActiveTimers or not st.ActiveTimers.Helpless or not st.ActiveTimers.Helpless.Exact then
+                            local role = getTrackedStatusRole(model)
+                            local dur = 3.0
+                            if role == "survivor" then
+                                local kName = getActiveKillerName()
+                                if kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked" then
+                                    dur = 8.0
+                                elseif kName == "1x1x1x1" or kName == "1x1x1x1Masked" then
+                                    dur = 5.0
+                                elseif kName == "Stalker" then
+                                    dur = 10.0
+                                else
+                                    dur = 5.0
+                                end
+                            elseif role == "killer" then
+                                dur = 3.0 * getTaphMultiPenalty()
+                            end
+                            setTimerOverride(model, "Helpless", dur, now)
+                        end
+                    elseif st.ActiveTimers then
+                        st.ActiveTimers.Helpless = nil
+                    end
+                end
+            elseif attrName == "HemmorhageProgress" then
+                if st then
+                    if model:GetAttribute("HemmorhageProgress") == nil then
+                        st.HemoStackLevel = nil
+                        st.HemoMeasuredLevel = nil
+                        st.HemoAppliedAt = nil
+                        st.HemoUntil = nil
+                        st.HemoDuration = nil
+                        st.HemoPursuitHit = nil
+                        st.LastHardDmgAt = nil
+                        st.HardDmgSamples = nil
+                    else
+                        if not st.HemoStackLevel then
+                            st.HemoStackLevel = 1
+                            st.HemoAppliedAt = now
+                        end
+                        if not st.HemoUntil then
+                            refreshHemorrhageTimer(model, now)
+                        end
+                    end
+                end
+            end
+        end)
+
+        -- Two Time: Uncrouch within 30 studs -> Speed 2 (1s); Second Life (MaxHealth 80 -> 50) -> Speed 2 (6s) + Vulnerable 5 (12s)
+        if model.Name == "TwoTime" or (model:GetAttribute("ActorName") == "TwoTime") then
+            ToolkitState.connect(model:GetAttributeChangedSignal("Crouching"), function()
+                if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                local st = trackedStatus[model]
+                if not st then
+                    return
+                end
+                local crouching = model:GetAttribute("Crouching") == true
+                if crouching then
+                    st.WasCrouching = true
+                elseif st.WasCrouching then
+                    st.WasCrouching = false
+                    local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+                    if root and root:IsA("BasePart") and findNearestStatusModel(KillersFolder, root.Position, 30, model) then
+                        addInferredStatus(model, "Speed", 2, 1.0)
+                    end
+                end
+            end)
+            local ttHum = model:FindFirstChildOfClass("Humanoid")
+            if ttHum then
+                local prevMaxHp = ttHum.MaxHealth
+                ToolkitState.connect(ttHum:GetPropertyChangedSignal("MaxHealth"), function()
+                    if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                        return
+                    end
+                    local newMax = ttHum.MaxHealth
+                    if prevMaxHp >= 70 and newMax <= 55 and newMax > 0 then
+                        local now = os.clock()
+                        local st = trackedStatus[model]
+                        if st then
+                            st.Inferred = {}
+                            st.TickBleed = nil
+                            st.TickRegen = nil
+                        end
+                        addInferredStatus(model, "Speed", 2, 6.0, now)
+                        setTimerOverride(model, "Vulnerable", 12.0, now)
+                    end
+                    prevMaxHp = newMax
+                end)
+            end
+        end
+
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        if hum then
+            -- Measure Hemorrhage Level (1-3) from 3 consecutive consistent HardDamage tick intervals ONLY after Demonic Pursuit (Eviscerate cannot stack!)
+            -- Hemmorhage.luau L754: interval = 0.8 / (0.5 + Level / 2) => Lv1=0.800s, Lv2=0.533s, Lv3=0.400s
+            local prevHardDmg = tonumber(hum:GetAttribute("HardDamage")) or 0
+            ToolkitState.connect(hum:GetAttributeChangedSignal("HardDamage"), function()
+                if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                local st = trackedStatus[model]
+                if not st then
+                    return
+                end
+                local curHd = tonumber(hum:GetAttribute("HardDamage")) or 0
+                local delta = curHd - prevHardDmg
+                prevHardDmg = curHd
+                if delta >= 0.8 and delta <= 1.2 and model:GetAttribute("HemmorhageProgress") ~= nil then
+                    local now = os.clock()
+                    if st.LastHardDmgAt and st.HemoPursuitHit == true then
+                        local dt = now - st.LastHardDmgAt
+                        if dt >= 0.25 and dt <= 1.10 then
+                            st.HardDmgSamples = st.HardDmgSamples or {}
+                            table.insert(st.HardDmgSamples, dt)
+                            if #st.HardDmgSamples > 3 then
+                                table.remove(st.HardDmgSamples, 1)
+                            end
+                            if #st.HardDmgSamples == 3 then
+                                local avgDt = (st.HardDmgSamples[1] + st.HardDmgSamples[2] + st.HardDmgSamples[3]) / 3
+                                local estLvl = if avgDt <= 0.45 then 3 elseif avgDt <= 0.62 then 2 else 1
+                                st.HemoMeasuredLevel = estLvl
+                                st.HemoStackLevel = math.max(st.HemoStackLevel or 1, estLvl)
+                            end
+                        end
+                    end
+                    st.LastHardDmgAt = now
+                end
+            end)
+        end
+
+        if hum then
+            local prevHp = hum.Health
+            ToolkitState.connect(hum.HealthChanged, function(newHp)
+                if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                    return
+                end
+                local st = trackedStatus[model]
+                if not st then
+                    prevHp = newHp
+                    return
+                end
+                local now = os.clock()
+                local dh = newHp - prevHp
+                prevHp = newHp
+                local isLocal = (model == LocalPlayer.Character)
+                if newHp <= 0 then
+                    st.PendingSpeed = nil
+                    st.TickRegen = nil
+                    st.TickBleed = nil
+                    -- Official Slasher Behead spec: Behead does NOT slow Slasher down if it kills a Survivor!
+                    local kName, kModel = getActiveKillerName()
+                    if kModel and (kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked") then
+                        local kSt = trackedStatus[kModel]
+                        if kSt and kSt.LastSlasherBeheadAt and (now - kSt.LastSlasherBeheadAt) < 1.25 and kSt.Inferred then
+                            kSt.Inferred.Slowness = nil
+                        end
+                    end
+                    return
+                end
+
+                local role = getTrackedStatusRole(model)
+                -- Damage taken
+                if dh < -0.5 then
+                    local dmg = -dh
+                    if not isLocal then
+                        -- Cancel Item Bloxy Cola if hit during drink
+                        if st.PendingSpeed and st.PendingSpeed.CancelOnHit then
+                            st.PendingSpeed = nil
+                        end
+                        -- Suppress Survivor on-hit speed boost AND brief knockback/hit-deceleration fake Slowness!
+                        if role == "survivor" and dmg >= 4.5 then
+                            st.SuppressVelSpeedUntil = now + 2.25
+                            st.SuppressVelSlowUntil = now + 0.90
+                            st.VelSpeed = nil
+                            st.VelSlow = nil
+                            st.SpeedSamples = {}
+                            st.PosHistory = {}
+                        end
+                    end
+
+                    -- Killer-specific ability hit detection on ALL Survivors (including LocalPlayer so Killer gets Speed/Slowness buffs when hitting YOU!)
+                    if role == "survivor" and dmg >= 4.4 then
+                        local kName, kModel = getActiveKillerName()
+                        local kSt = kModel and trackedStatus[kModel] or nil
+                        local root = model:FindFirstChild("HumanoidRootPart")
+                        local kRoot = kModel and kModel:FindFirstChild("HumanoidRootPart")
+                        local dist = (root and kRoot) and (root.Position - kRoot.Position).Magnitude or 999
+                        if kName == "Sixer" or kName == "SixerMasked" then
+                            if dist <= 22 and dmg >= 9.0 and dmg <= 11.0 then
+                                -- Eviscerate: gives Hemorrhage 1 (100s) ONLY — does NOT stack! Only Demonic Pursuit stacks Hemorrhage.
+                                if not isLocal then
+                                    refreshHemorrhageTimer(model, now)
+                                end
+                                if kModel then
+                                    addInferredStatus(kModel, "Slowness", 1, 1.25)
+                                end
+                            end
+                        elseif kName == "Noli" or kName == "NoliMasked" then
+                            if not isLocal and dist <= 22 and dmg >= 23.0 and dmg <= 45.0 then
+                                clearHallucination(model, now)
+                            end
+                        elseif kName == "1x1x1x1" or kName == "1x1x1x1Masked" then
+                            local recentMassInf = kSt and kSt.LastMassInfAt and (now - kSt.LastMassInfAt) < 3.2
+                            if recentMassInf and dist <= 16 and dmg >= 19.0 and dmg <= 22.0 then
+                                if not isLocal then
+                                    bumpPoisonStack(model, 0, 3.0, 5)
+                                    bumpGlitchedStack(model, 2, 6.0, 0.45)
+                                end
+                            elseif recentMassInf and (dmg >= 14.0 and dmg <= 36.0) then
+                                if not isLocal then
+                                    bumpPoisonStack(model, 1, 4.0)
+                                    bumpGlitchedStack(model, 1, 5.0, 0.45)
+                                end
+                                if kModel then
+                                    addInferredStatus(kModel, "Speed", 2, 1.5)
+                                end
+                            elseif not isLocal and dist <= 18 and dmg >= 12.0 and dmg <= 28.0 then
+                                bumpPoisonStack(model, 1, 5.0)
+                                bumpGlitchedStack(model, 1, 5.0, 0.50)
+                            end
+                        elseif kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked" then
+                            if not isLocal and dist <= 18 and dmg >= 9.0 and dmg <= 32.0 then
+                                applySlasherSlashBleed(model, kSt, now)
+                            end
+                        elseif kName == "c00lkidd" or kName == "c00lkiddMasked" then
+                            if not isLocal and dmg >= 14.0 and dmg <= 16.0 then
+                                addInferredStatus(model, "Slowness", 1, 4.0)
+                            end
+                        elseif kName == "JohnDoe" then
+                            -- Corrupt Energy spike hit deals 8 base dmg (4.8 with Jane Shatterpoint, 6.4 with Res, up to 13 with Weak) -> Speed 1 (6s) on John Doe!
+                            local spikesActive = kSt and kSt.LastCorruptEnergyAt and (now - kSt.LastCorruptEnergyAt) <= 15.5
+                            if kModel and ((dmg >= 7.0 and dmg <= 9.0) or (spikesActive and dmg >= 4.4 and dmg <= 13.5)) then
+                                addInferredStatus(kModel, "Speed", 1, 6.0)
+                            end
+                        elseif kName == "Stalker" then
+                            if not isLocal and dist <= 18 then
+                                if dmg >= 23.0 and dmg <= 27.0 then
+                                    setTimerOverride(model, "Helpless", 10.0, now)
+                                elseif dmg >= 9.0 and dmg <= 11.0 then
+                                    setTimerOverride(model, "Helpless", 6.0, now)
+                                end
+                            end
+                        end
+                        if not isLocal and (model:GetAttribute("ActorName") or model.Name) == "Veeronica" and dmg >= 4.5 and dmg <= 5.5 and dist > 16 then
+                            addInferredStatus(model, "Slowness", 4, 2.5)
+                        end
+                    end
+
+                    -- DoT tick analysis (Poisoned 1-5 vs Bleeding 1-5, non-local only)
+                    if not isLocal and dmg >= 1.7 and dmg <= 4.3 then
+                        if st.LastKnownPoisoned == true then
+                            local prevP = st.LastPoisonTick
+                            if prevP and (now - prevP.Time) >= 0.60 and (now - prevP.Time) <= 1.20 then
+                                local dt = now - prevP.Time
+                                local pLvl = if dmg >= 3.75 then 5
+                                    elseif dmg >= 3.25 then 4
+                                    elseif dmg >= 2.60 then 3
+                                    elseif dt <= 0.955 then 2
+                                    else 1
+                                st.PoisonMeasuredLevel = pLvl
+                            end
+                            st.LastPoisonTick = { Time = now, Dmg = dmg }
+                        elseif newHp >= 9.8 and st.LastKnownOtherDot ~= true then
+                            local prev = st.LastBleedTick
+                            if prev and (now - prev.Time) >= 0.45 and (now - prev.Time) <= 1.25 then
+                                local dt = now - prev.Time
+                                local lvl = if dmg >= 3.7 then 5
+                                    elseif dmg >= 3.1 then 4
+                                    elseif dmg >= 2.55 then 3
+                                    elseif dt <= 0.94 then 2
+                                    else 1
+                                local kName = getActiveKillerName()
+                                local estDur = if (kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked") then 5.0 else 10.0
+                                -- Tick #1 occurs 1 tick AFTER status started, so true start is (prev.Time - dt), eliminating 1.0s lateness!
+                                local startAt = (st.TickBleed and now < st.TickBleed.Until and st.TickBleed.StartAt) or (prev.Time - dt)
+                                st.TickBleed = { Level = lvl, StartAt = startAt, Duration = estDur, Until = now + 1.35 }
+                            end
+                            st.LastBleedTick = { Time = now, Dmg = dmg }
+                        end
+                    end
+                -- Healing received -> Regeneration exact table: 3 / 3.5 / 4 / 4.5 / 5.25 HP (non-local only)
+                elseif not isLocal and dh > 0.5 then
+                    if dh >= 1.8 and dh <= 6.2 then
+                        local prev = st.LastHealTick
+                        if prev and (now - prev.Time) >= 0.45 and (now - prev.Time) <= 1.30 then
+                            local dt = now - prev.Time
+                            local lvl = if dh >= 4.85 then 5
+                                elseif dh >= 4.25 then 4
+                                elseif dh >= 3.75 then 3
+                                elseif dh >= 3.25 then 2
+                                else 1
+                            local startAt = (st.TickRegen and now < st.TickRegen.Until and st.TickRegen.StartAt) or (prev.Time - dt)
+                            local resFolder = model:FindFirstChild("ResistanceMultipliers")
+                            local hasRes = resFolder and resFolder:FindFirstChild("ResistanceStatus") ~= nil
+                            local estRegenDur = if (hasRes and countLivingSurvivorsByActor("Helperbot") >= 1 and lvl == 1) then getHelperbotPulseDuration() else 10.0
+                            st.TickRegen = { Level = lvl, StartAt = startAt, Duration = estRegenDur, Until = now + 1.35 }
+                        end
+                        st.LastHealTick = { Time = now, Heal = dh }
+                    end
+                end
+            end)
+        end
+    end
+
+    -- Universal Map Hazard Engine: reads exact workspace.Map.Ingame.Map.Config.Hazards + OBB check (works on CanQuery=false parts!)
+    local cachedHazardMap = nil
+    local cachedHazards = {} -- { { Parts = {BasePart...}, Effects = { { Name, Level, Duration, ApplicableTo }... } } }
+
+    local function refreshMapHazardCache()
+        local ingame = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Ingame")
+        local mapModel = ingame and ingame:FindFirstChild("Map")
+        if mapModel == cachedHazardMap then
+            return
+        end
+        cachedHazardMap = mapModel
+        cachedHazards = {}
+        if not mapModel then
+            return
+        end
+        local cfgMod = mapModel:FindFirstChild("Config")
+        if cfgMod and cfgMod:IsA("ModuleScript") then
+            local ok, cfg = pcall(require, cfgMod)
+            if ok and type(cfg) == "table" and type(cfg.Hazards) == "table" then
+                for folderName, hData in pairs(cfg.Hazards) do
+                    local folder = mapModel:FindFirstChild(folderName)
+                    if folder and type(hData) == "table" and type(hData.StatusEffects) == "table" then
+                        local parts = {}
+                        for _, d in ipairs(folder:GetDescendants()) do
+                            if d:IsA("BasePart") then
+                                table.insert(parts, d)
+                            end
+                        end
+                        if folder:IsA("BasePart") then
+                            table.insert(parts, folder)
+                        end
+                        if #parts > 0 then
+                            table.insert(cachedHazards, { Parts = parts, Effects = hData.StatusEffects })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local function pointInPartOBB(part, worldPos, padXZ, padBelow, padAbove)
+        if not part or not part.Parent then
+            return false
+        end
+        local rel = part.CFrame:PointToObjectSpace(worldPos)
+        local half = part.Size * 0.5
+        return math.abs(rel.X) <= (half.X + (padXZ or 1.0))
+            and math.abs(rel.Z) <= (half.Z + (padXZ or 1.0))
+            and rel.Y >= -(half.Y + (padBelow or 1.5))
+            and rel.Y <= (half.Y + (padAbove or 3.5))
+    end
+
+    local function checkMapHazardZone(model, role, st, now, root, hum)
+        if not root or not root:IsA("BasePart") then
+            return
+        end
+        refreshMapHazardCache()
+        local footPos = root.Position - Vector3.new(0, 2.5, 0)
+        local roleUpper = if role == "killer" then "KILLER" else "SURVIVOR"
+
+        -- 1. Exact Map.Config.Hazards (Ultimate Assassin Grounds SlownessParts, Beachhouse Water, Poison Water, etc.)
+        for _, hz in ipairs(cachedHazards) do
+            local inside = false
+            for _, part in ipairs(hz.Parts) do
+                if pointInPartOBB(part, footPos, 1.0, 2.0, 3.8) then
+                    inside = true
+                    break
+                end
+            end
+            if inside then
+                for _, eff in ipairs(hz.Effects) do
+                    local app = eff.ApplicableTo
+                    if not app or app == "ALL" or string.upper(tostring(app)) == roleUpper then
+                        local eName = eff.Name
+                        local eLvl = tonumber(eff.Level) or 1
+                        local eDur = tonumber(eff.Duration) or 2.0
+                        if eName and STATUS_STYLES[eName] then
+                            addInferredStatus(model, eName, eLvl, eDur, now, nil, true)
+                        end
+                    end
+                end
+            end
+        end
+
+        -- 2. John Doe Digital Footprints (workspace.Map.Ingame.<PlayerName>Shadows parts via OBB, works on CanQuery=false!)
+        if role == "survivor" then
+            local ingame = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Ingame")
+            if ingame then
+                for _, ch in ipairs(ingame:GetChildren()) do
+                    if string.sub(ch.Name, -7) == "Shadows" then
+                        for _, part in ipairs(ch:GetDescendants()) do
+                            if part:IsA("BasePart") and pointInPartOBB(part, footPos, 0.8, 1.8, 3.2) then
+                                st.FootprintCorruptUntil = now + 10.0
+                                addInferredStatus(model, "Slowness", 2, 10.0, now)
+                                setTimerOverride(model, "Corrupted", 10.0, now)
+                                local kName, kModel = getActiveKillerName()
+                                if kModel and kName == "JohnDoe" then
+                                    addInferredStatus(kModel, "Speed", 1, 10.0, now)
+                                end
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Runs for ALL Killers even when hideSelf == true (so playing AS Noli or Slasher still tracks Observant & Behead/GashingWound anims!)
+    local function updateKillerGlobalTrackers(model, st, now)
+        local root = model:FindFirstChild("HumanoidRootPart")
+        if not root or not root:IsA("BasePart") then
+            return
+        end
+        local actorName = model:GetAttribute("ActorName") or model.Name
+        if actorName == "Noli" or actorName == "NoliMasked" then
+            if st.PendingObservantAt and now >= st.PendingObservantAt then
+                st.PendingObservantAt = nil
+                if model:GetAttribute("Stunned") ~= true then
+                    applyObservantHallucinationFromPos(root.Position)
+                end
+            elseif st.LastNoliPos and (root.Position - st.LastNoliPos).Magnitude >= 35 then
+                st.PendingObservantAt = nil
+                applyObservantHallucinationFromPos(root.Position)
+            end
+            st.LastNoliPos = root.Position
+        elseif actorName == "Slasher" or actorName == "Jason" or actorName == "SlasherMasked" then
+            -- Distinguish Behead & GashingWound from normal Slash via exact AnimationIds (Slash & Behead share Swing SoundId 112809109188560!)
+            local hum = model:FindFirstChildOfClass("Humanoid")
+            local animator = hum and hum:FindFirstChildOfClass("Animator")
+            if animator then
+                local _, _, profile = getLocomotionProfile(model, "killer", hum)
+                for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if tr.IsPlaying and tr.WeightCurrent > 0.05 then
+                        local animId = tr.Animation and normalizeAssetId(tr.Animation.AnimationId) or nil
+                        if animId then
+                            if profile.SlasherBeheadAnimIds[animId] then
+                                st.LastSlasherBeheadAt = now
+                                if not st.LastBeheadSlowAt or (now - st.LastBeheadSlowAt) > 1.8 then
+                                    st.LastBeheadSlowAt = now
+                                    addInferredStatus(model, "Slowness", 1, 2.0, now)
+                                end
+                            elseif profile.SlasherGashAnimIds[animId] then
+                                st.LastSlasherGashAt = now
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Runs for ALL Survivors including LocalPlayer even when hideSelf == true (so Inspire 4s Pulse Level 1/2/3 charging & John Doe footprints ALWAYS track!)
+    local function updateSurvivorGlobalTrackers(model, st, now, inspireZones)
+        local actorName = model:GetAttribute("ActorName") or model.Name
+        if actorName == "Helperbot" then
+            if st.PulseResetAt and now >= st.PulseResetAt then
+                st.PulseResetAt = nil
+                st.PulseLevel = 1
+            end
+            local hasOwnZone = false
+            for _, z in ipairs(inspireZones) do
+                if z.Source == model then
+                    hasOwnZone = true
+                    break
+                end
+            end
+            if not hasOwnZone then
+                st.InspireContributed = nil
+            end
+        end
+
+        local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+        if root and root:IsA("BasePart") then
+            local dtInsp = if st.LastInspireTick then math.min(0.25, now - st.LastInspireTick) else 0
+            st.LastInspireTick = now
+            local inAnyInspire = false
+            for _, z in ipairs(inspireZones) do
+                if model ~= z.Source and (root.Position - z.Position).Magnitude <= z.Radius then
+                    inAnyInspire = true
+                    st.HasteUntil = now + 2.0
+                    local hbSt = trackedStatus[z.Source]
+                    if hbSt then
+                        hbSt.InspireContributed = hbSt.InspireContributed or {}
+                        if not hbSt.InspireContributed[model] then
+                            st.InspireChargeSec = (st.InspireChargeSec or 0) + dtInsp
+                            if st.InspireChargeSec >= 3.85 then
+                                hbSt.InspireContributed[model] = true
+                                st.InspireChargeSec = 0
+                                bumpHelperbotPulseCharge(z.Source, now)
+                            end
+                        end
+                    end
+                    break
+                end
+            end
+            if not inAnyInspire and st.InspireChargeSec and st.InspireChargeSec > 0 then
+                st.InspireChargeSec = math.max(0, st.InspireChargeSec - dtInsp * 0.7)
+            end
+        end
+    end
+
+    -- Detect live Speed / Slowness on other players via steady horizontal movement speed vs exact base Walk/Sprint speed
+    local function updateVelocitySpeedInference(model, role, st, now)
+        if model == LocalPlayer.Character then
+            return
+        end
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        local root = model:FindFirstChild("HumanoidRootPart")
+        if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") then
+            st.SpeedSamples = {}
+            return
+        end
+
+        -- Map hazards (Ultimate Assassin Grounds SlownessParts, Beachhouse Water, Poison Water, John Doe Digital Footprints)
+        checkMapHazardZone(model, role, st, now, root, hum)
+
+        -- Pending delayed speed buff (Item Bloxy Cola: 4s -> Speed 2 10s / Speed 1 LMS; Noob Bloxy Cola: ~2.25s -> Speed 1 7s)
+        if st.PendingSpeed then
+            if st.PendingSpeed.IsItem and not model:FindFirstChild("BloxyCola") and (now - st.PendingSpeed.CreatedAt) > 0.4 and now < (st.PendingSpeed.StartsAt - 0.35) then
+                st.PendingSpeed = nil
+            elseif now >= st.PendingSpeed.StartsAt then
+                local lvl = st.PendingSpeed.Level
+                if st.PendingSpeed.IsItem then
+                    lvl = if countLivingSurvivors() <= 1 then 1 else 2
+                end
+                addInferredStatus(model, "Speed", lvl, st.PendingSpeed.Duration, now)
+                if not st.PendingSpeed.IsItem then
+                    -- Official Noob Bloxy Cola spec: removes any pre-existing Slowness upon consumption
+                    if st.Inferred then st.Inferred.Slowness = nil end
+                    st.VelSlow = nil
+                end
+                st.PendingSpeed = nil
+            end
+        end
+
+        local walkBase, sprintBase, profile = getLocomotionProfile(model, role, hum)
+
+        -- Scan playing animation tracks for Rush Hour startup, Bloxy Cola, Stunned, and Walk/Run locomotion
+        local animator = hum:FindFirstChildOfClass("Animator")
+        local runWeight, walkWeight = 0, 0
+        local playingStunAnim = false
+        if animator then
+            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                if tr.IsPlaying and tr.WeightCurrent > 0.05 then
+                    local animId = tr.Animation and normalizeAssetId(tr.Animation.AnimationId) or nil
+                    local nm = string.lower((tr.Animation and tr.Animation.Name ~= "" and tr.Animation.Name) or tr.Name or "")
+                    if animId and profile.RushAnimIds[animId] then
+                        startElliotRushHourWindow(model)
+                    end
+                    if animId == "102123566838185" or animId == "80985800957964" then
+                        startPendingCola(model, true, tr.TimePosition)
+                    elseif animId and profile.NoobColaAnimIds[animId] then
+                        startPendingCola(model, false, tr.TimePosition)
+                    end
+                    if animId and profile.StunIds[animId] then
+                        playingStunAnim = true
+                    end
+                    if (animId and profile.RunIds[animId])
+                        or string.find(nm, "run", 1, true)
+                        or string.find(nm, "sprint", 1, true)
+                    then
+                        runWeight = math.max(runWeight, tr.WeightCurrent)
+                    elseif (animId and profile.WalkIds[animId]) or string.find(nm, "walk", 1, true) then
+                        walkWeight = math.max(walkWeight, tr.WeightCurrent)
+                    end
+                end
+            end
+        end
+        st.PlayingStunAnim = playingStunAnim
+
+        -- Skip velocity check during stuns, dashes, jumps, crouching, or non-locomotion movement overrides
+        local humState = hum:GetState()
+        if humState == Enum.HumanoidStateType.Freefall
+            or humState == Enum.HumanoidStateType.Jumping
+            or humState == Enum.HumanoidStateType.Physics
+            or humState == Enum.HumanoidStateType.Seated
+            or model:GetAttribute("Stunned") == true
+            or playingStunAnim
+            or model:GetAttribute("Crouching") == true
+            or model:GetAttribute("C00lkiddWSOActive") == true
+            or model:GetAttribute("Skating") == true
+            or model:GetAttribute("IsSkating") == true
+            or model:GetAttribute("Charging") == true then
+            st.SpeedSamples = {}
+            st.PosHistory = {}
+            st.VelSpeed = nil
+            st.VelSlow = nil
+            return
+        end
+        local vr = model:GetAttribute("VoidRushState")
+        if vr == "Charging" or vr == "Dashing" or vr == "Hit" or vr == "Combo" then
+            st.SpeedSamples = {}
+            st.PosHistory = {}
+            st.VelSpeed = nil
+            st.VelSlow = nil
+            return
+        end
+
+        -- Check SpeedMultipliers for non-status ability slowdowns (drinking, windups, casting, blocking) and exact DirectionalMovement
+        local speedMultFolder = model:FindFirstChild("SpeedMultipliers")
+        local replicatedDirMult = nil
+        if speedMultFolder then
+            for _, nv in ipairs(speedMultFolder:GetChildren()) do
+                if nv:IsA("NumberValue") then
+                    local nm = nv.Name
+                    if nm == "DirectionalMovement" then
+                        if nv.Value > 0.5 and nv.Value <= 1.05 then
+                            replicatedDirMult = nv.Value
+                        end
+                    elseif nm ~= "Sprinting" and nm ~= "Sprint" and nm ~= "SpeedStatus" and nm ~= "SlownessStatus" and nm ~= "SlowedStatus" then
+                        if isMultiplierActive(nv) and (nv.Value < 0.96 or nv.Value > 1.04) then
+                            st.SpeedSamples = {}
+                            st.PosHistory = {}
+                            st.VelSpeed = nil
+                            st.VelSlow = nil
+                            return
+                        end
+                    end
+                end
+            end
+        end
+
+        -- Strict gait classification: NEVER trigger Speed/Slowness while blending between Walk <-> Sprint <-> Stop!
+        local gait = "transition"
+        if runWeight >= 0.65 and walkWeight <= 0.15 then
+            gait = "run"
+        elseif walkWeight >= 0.65 and runWeight <= 0.15 then
+            gait = "walk"
+        end
+        if gait ~= st.LastGait or gait == "transition" then
+            if gait ~= st.LastGait then
+                st.LastGait = gait
+                st.GaitStableAt = now + 0.48
+            end
+            st.SpeedSamples = {}
+            st.PosHistory = {}
+            st.LastMoveDir = nil
+            if gait == "transition" then
+                st.VelSpeed = nil
+                st.VelSlow = nil
+                return
+            end
+        end
+
+        local curPos = root.Position
+        local vel = root.AssemblyLinearVelocity
+        local horizVel = Vector3.new(vel.X, 0, vel.Z)
+        local rawVelSpeed = horizVel.Magnitude
+        if rawVelSpeed < 2.5 then
+            st.SpeedSamples = {}
+            st.PosHistory = {}
+            st.LastMoveDir = nil
+            st.VelSpeed = nil
+            st.VelSlow = nil
+            return
+        end
+
+        -- Tight 0.14s displacement window (prevents stale pre-slowdown sprint speeds leaking into Walk!)
+        st.PosHistory = st.PosHistory or {}
+        table.insert(st.PosHistory, { t = now, p = curPos })
+        while #st.PosHistory > 2 and (now - st.PosHistory[1].t) > 0.15 do
+            table.remove(st.PosHistory, 1)
+        end
+
+        if #st.PosHistory < 2 then
+            return
+        end
+        local oldest = st.PosHistory[1]
+        local dtDisp = now - oldest.t
+        if dtDisp < 0.08 then
+            return
+        end
+        local dispVec = Vector3.new(curPos.X - oldest.p.X, 0, curPos.Z - oldest.p.Z)
+        local dispSpeed = dispVec.Magnitude / dtDisp
+        if dispSpeed < 2.5 then
+            st.SpeedSamples = {}
+            st.VelSpeed = nil
+            st.VelSlow = nil
+            return
+        end
+
+        -- Wait until gait transition has settled completely
+        if st.GaitStableAt and now < st.GaitStableAt then
+            st.SpeedSamples = {}
+            return
+        end
+
+        -- Reject active acceleration, deceleration, wall sliding, or sharp cornering (dispSpeed must agree with rawVelSpeed!)
+        if math.abs(dispSpeed - rawVelSpeed) > 1.8 then
+            st.SpeedSamples = {}
+            return
+        end
+
+        local moveDir = if dispVec.Magnitude > 0.15 then dispVec.Unit elseif horizVel.Magnitude > 0.15 then horizVel.Unit else Vector3.zero
+        if st.LastMoveDir and moveDir.Magnitude > 0.1 and st.LastMoveDir:Dot(moveDir) < 0.92 then
+            st.LastMoveDir = moveDir
+            st.SpeedSamples = {}
+            return
+        end
+        st.LastMoveDir = moveDir
+
+        -- Require 8 consecutive flat speed samples (~0.24s sustained steady velocity) with no drift
+        local speed = (dispSpeed + rawVelSpeed) * 0.5
+        st.SpeedSamples = st.SpeedSamples or {}
+        table.insert(st.SpeedSamples, speed)
+        if #st.SpeedSamples > 8 then
+            table.remove(st.SpeedSamples, 1)
+        end
+        if #st.SpeedSamples < 8 then
+            return
+        end
+        local minS, maxS, sumS = st.SpeedSamples[1], st.SpeedSamples[1], 0
+        for _, sVal in ipairs(st.SpeedSamples) do
+            if sVal < minS then minS = sVal end
+            if sVal > maxS then maxS = sVal end
+            sumS += sVal
+        end
+        if (maxS - minS) > 1.15 or math.abs(st.SpeedSamples[#st.SpeedSamples] - st.SpeedSamples[1]) > 0.85 then
+            return
+        end
+        local avgSpeed = sumS / #st.SpeedSamples
+
+        -- Account for exact DirectionalMovement (0.925x when strafing/backpedaling)
+        local lookFlat = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+        local forwardDot = if (lookFlat.Magnitude > 0.05 and moveDir.Magnitude > 0.05) then moveDir:Dot(lookFlat.Unit) else 1
+        local dirMult = replicatedDirMult or (if forwardDot >= 0.72 then 1.0 else 0.925)
+
+        -- CRITICAL GUARD: if avgSpeed matches normal Walk OR normal Sprint (with strafe margin), NEVER report fake Speed/Slowness!
+        local normWalkMin, normWalkMax = walkBase * 0.925 * 0.92, walkBase * 1.08
+        local normSprintMin, normSprintMax = sprintBase * 0.925 * 0.92, sprintBase * 1.08
+        if (avgSpeed >= normWalkMin and avgSpeed <= normWalkMax)
+            or (avgSpeed >= normSprintMin and avgSpeed <= normSprintMax)
+        then
+            st.VelSpeed = nil
+            st.VelSlow = nil
+            return
+        end
+
+        local baseSpeed = if gait == "run" then sprintBase else walkBase
+        local ratio = avgSpeed / baseSpeed
+        if ratio > 2.15 or ratio < 0.15 then
+            return
+        end
+        local effectiveRatio = ratio / dirMult
+
+        -- Speed detection (effectiveRatio >= 1.085; Speed 1 = 1.10)
+        if effectiveRatio >= 1.085 then
+            -- Extra guard: if Walk anim is still lingering right near Sprint speed, ignore!
+            if gait == "walk" and avgSpeed >= (sprintBase * 0.82) then
+                return
+            end
+            local lvl = math.clamp(math.round((effectiveRatio - 1) * 10), 1, 10)
+            -- Snap pending Noob/Item Bloxy Cola timer RIGHT ON THE EXACT FRAME the server speed boost kicks in!
+            if st.PendingSpeed and now >= (st.PendingSpeed.StartsAt - 1.4) then
+                local colaLvl = st.PendingSpeed.Level
+                if st.PendingSpeed.IsItem then
+                    colaLvl = if countLivingSurvivors() <= 1 then 1 else 2
+                end
+                addInferredStatus(model, "Speed", colaLvl, st.PendingSpeed.Duration, now)
+                if not st.PendingSpeed.IsItem then
+                    if st.Inferred then st.Inferred.Slowness = nil end
+                    st.VelSlow = nil
+                end
+                st.PendingSpeed = nil
+            end
+            if st.RushHour and now < st.RushHour.Until then
+                st.RushHour.MeasuredLevel = math.clamp(lvl, 1, 3)
+            end
+            if st.SuppressVelSpeedUntil and now < st.SuppressVelSpeedUntil then
+                st.VelSpeed = nil
+            else
+                st.VelSpeed = { Level = lvl, Until = now + 0.30 }
+                st.VelSlow = nil
+            end
+        -- Slowness detection (effectiveRatio <= 0.905; Slowness 1 = 0.90), suppressed briefly after damage!
+        elseif effectiveRatio <= 0.905 then
+            -- Extra guard: if Run anim is lingering right near Walk speed, ignore!
+            if gait == "run" and avgSpeed <= (walkBase * 1.25) then
+                return
+            end
+            if st.SuppressVelSlowUntil and now < st.SuppressVelSlowUntil then
+                st.VelSlow = nil
+            else
+                local lvl = math.clamp(math.round((1 - effectiveRatio) * 10), 1, 9)
+                st.VelSlow = { Level = lvl, Until = now + 0.30 }
+                st.VelSpeed = nil
+            end
+        end
+    end
+
+    local function removeStatusEntry(model)
+        local st = trackedStatus[model]
+        if st then
+            if st.Billboard then
+                pcall(function()
+                    st.Billboard:Destroy()
+                end)
+            end
+            trackedStatus[model] = nil
+        end
+        if ToolkitState.espStack and ToolkitState.espStack[model] then
+            ToolkitState.espStack[model].StatusVisible = false
+            ToolkitState.espStack[model].StatusTopPx = 0
+        end
+    end
+
+    local function ensureStatusEntry(model)
+        local role = getTrackedStatusRole(model)
+        if not role then
+            return nil
+        end
+        local root = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+        if not root or not root:IsA("BasePart") then
+            return nil
+        end
+        local st = trackedStatus[model]
+        if st and st.Billboard and st.Billboard.Parent == statusFolder and st.Billboard.Adornee == root then
+            return st
+        end
+        if st and st.Billboard then
+            pcall(function()
+                st.Billboard:Destroy()
+            end)
+        end
+
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "StatusEsp_" .. model.Name
+        bb.Adornee = root
+        bb.Size = UDim2.fromOffset(220, 36)
+        bb.SizeOffset = Vector2.new(0, 0.5)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, 4.0, 0)
+        bb.StudsOffset = Vector3.zero
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = math.clamp(tonumber(Settings.StatusEspMaxDistance) or 180, 25, 300)
+        bb.ResetOnSpawn = false
+        bb.Enabled = false
+
+        local container = Instance.new("Frame")
+        container.Name = "StatusContainer"
+        container.AnchorPoint = Vector2.new(0.5, 1)
+        container.Position = UDim2.fromScale(0.5, 1)
+        container.Size = UDim2.fromOffset(220, 36)
+        container.BackgroundTransparency = 1
+        container.Parent = bb
+
+        local uiScale = Instance.new("UIScale")
+        uiScale.Name = "DistanceScale"
+        uiScale.Scale = 1
+        uiScale.Parent = container
+
+        local torsoPart = model:FindFirstChild("Torso") or model:FindFirstChild("UpperTorso")
+        local headPart = model:FindFirstChild("Head")
+        local naturalPoisonGreen = (torsoPart and torsoPart:IsA("BasePart") and isPoisonGreenColor(torsoPart.Color))
+            and (headPart and headPart:IsA("BasePart") and isPoisonGreenColor(headPart.Color))
+
+        bb.Parent = statusFolder
+        st = {
+            Billboard = bb,
+            Container = container,
+            Scale = uiScale,
+            Pills = {},
+            HasteUntil = st and st.HasteUntil or nil,
+            Inferred = st and st.Inferred or {},
+            ActiveTimers = st and st.ActiveTimers or {},
+            SpeedSamples = {},
+            NaturalPoisonGreen = naturalPoisonGreen == true,
+            LastPxH = 0,
+        }
+        trackedStatus[model] = st
+        wireStatusModelEvents(model)
+        return st
+    end
+
+    local function getOrCreatePill(st, index)
+        local pill = st.Pills[index]
+        if pill then
+            return pill
+        end
+        local frame = Instance.new("Frame")
+        frame.Name = "Pill_" .. tostring(index)
+        frame.AutomaticSize = Enum.AutomaticSize.None
+        frame.Size = UDim2.fromOffset(100, 27)
+        frame.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+        frame.BackgroundTransparency = 0.2
+        frame.BorderSizePixel = 0
+        frame.Visible = false
+        frame.Parent = st.Container
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 7)
+        corner.Parent = frame
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1.4
+        stroke.Transparency = 0.1
+        stroke.Color = Color3.fromRGB(255, 255, 255)
+        stroke.Parent = frame
+
+        local label = Instance.new("TextLabel")
+        label.Name = "StatusText"
+        label.Position = UDim2.fromOffset(7, 1)
+        label.Size = UDim2.new(0, 56, 1, -6)
+        label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextYAlignment = Enum.TextYAlignment.Center
+        label.TextScaled = false
+        label.TextSize = 14
+        label.TextColor3 = Color3.fromRGB(255, 255, 255)
+        label.Text = ""
+        label.Parent = frame
+
+        local textStroke = Instance.new("UIStroke")
+        textStroke.Thickness = 1.4
+        textStroke.Color = Color3.fromRGB(0, 0, 0)
+        textStroke.Transparency = 0.08
+        textStroke.Parent = label
+
+        -- Side millisecond countdown timer (e.g. "3.45s" or "∞")
+        local timerLabel = Instance.new("TextLabel")
+        timerLabel.Name = "TimerText"
+        timerLabel.AnchorPoint = Vector2.new(1, 0)
+        timerLabel.Position = UDim2.new(1, -7, 0, 1)
+        timerLabel.Size = UDim2.new(0, 44, 1, -6)
+        timerLabel.BackgroundTransparency = 1
+        timerLabel.Font = Enum.Font.Code
+        timerLabel.TextXAlignment = Enum.TextXAlignment.Right
+        timerLabel.TextYAlignment = Enum.TextYAlignment.Center
+        timerLabel.TextScaled = false
+        timerLabel.TextSize = 13
+        timerLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+        timerLabel.Text = ""
+        timerLabel.Parent = frame
+
+        local timerTextStroke = Instance.new("UIStroke")
+        timerTextStroke.Thickness = 1.3
+        timerTextStroke.Color = Color3.fromRGB(0, 0, 0)
+        timerTextStroke.Transparency = 0.12
+        timerTextStroke.Parent = timerLabel
+
+        -- Bottom countdown progress bar line (shrinks smoothly from 100% -> 0%)
+        local timerTrack = Instance.new("Frame")
+        timerTrack.Name = "TimerTrack"
+        timerTrack.AnchorPoint = Vector2.new(0, 1)
+        timerTrack.Position = UDim2.new(0, 4, 1, -2)
+        timerTrack.Size = UDim2.new(1, -8, 0, 3)
+        timerTrack.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+        timerTrack.BackgroundTransparency = 0.45
+        timerTrack.BorderSizePixel = 0
+        timerTrack.ClipsDescendants = true
+        timerTrack.Parent = frame
+
+        local trackCorner = Instance.new("UICorner")
+        trackCorner.CornerRadius = UDim.new(1, 0)
+        trackCorner.Parent = timerTrack
+
+        local timerFill = Instance.new("Frame")
+        timerFill.Name = "TimerFill"
+        timerFill.AnchorPoint = Vector2.new(0, 0)
+        timerFill.Position = UDim2.fromScale(0, 0)
+        timerFill.Size = UDim2.fromScale(1, 1)
+        timerFill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        timerFill.BackgroundTransparency = 0
+        timerFill.BorderSizePixel = 0
+        timerFill.Parent = timerTrack
+
+        local fillCorner = Instance.new("UICorner")
+        fillCorner.CornerRadius = UDim.new(1, 0)
+        fillCorner.Parent = timerFill
+
+        pill = { Frame = frame, Corner = corner, Stroke = stroke, Label = label, TimerLabel = timerLabel, TimerTrack = timerTrack, TimerFill = timerFill }
+        st.Pills[index] = pill
+        return pill
+    end
+
+    local function getMultiplierTimerInfo(nv)
+        local dur = tonumber(nv:GetAttribute("Duration"))
+        local t = tonumber(nv:GetAttribute("Tick"))
+        if dur and dur > 0 and dur < 1000000 and t then
+            local rem = math.max(0, (t + dur) - workspace:GetServerTimeNow())
+            return rem, dur
+        end
+        return nil, nil
+    end
+
+    local function collectActiveStatusesForModel(model, role, st, now, inspireZones)
+        local found = {} -- [statusKey] = level (number, >= 1)
+        local exactTimers = {} -- [statusKey] = { Rem = number|math.huge, Dur = number }
+
+        local function setExactTimer(k, rem, dur)
+            if rem ~= nil then
+                exactTimers[k] = { Rem = rem, Dur = dur or math.max(rem, 0.1) }
+            end
+        end
+
+        -- 1. If this is the LocalPlayer, StatusesModule.CurrentStatuses has exact server levels & timers
+        if model == LocalPlayer.Character and type(StatusesModule) == "table" and type(StatusesModule.CurrentStatuses) == "table" then
+            local lpMap = StatusesModule.CurrentStatuses[LocalPlayer] or StatusesModule.CurrentStatuses[model]
+            if type(lpMap) == "table" then
+                for sName, entry in pairs(lpMap) do
+                    if type(entry) == "table" then
+                        local lvl = math.max(1, math.round(tonumber(entry.Level) or 1))
+                        found[sName] = lvl
+                        local req = tonumber(entry.TimeRequired) or tonumber(entry.Duration)
+                        local rem = tonumber(entry.TimeRemaining)
+                        if req and req >= 1000000 then
+                            setExactTimer(sName, math.huge, math.huge)
+                        elseif req and req > 0 and rem then
+                            setExactTimer(sName, math.max(0, rem), req)
+                        end
+                    end
+                end
+            end
+        end
+
+        -- 2. Replicated SpeedCapMultipliers & SpeedMultipliers (Speed / Slowness / Slateskin / Stunned)
+        local speedCap = model:FindFirstChild("SpeedCapMultipliers")
+        local speedMult = model:FindFirstChild("SpeedMultipliers")
+        local speedNv = (speedCap and speedCap:FindFirstChild("SpeedStatus")) or (speedMult and speedMult:FindFirstChild("SpeedStatus"))
+        if speedNv and isMultiplierActive(speedNv) and speedNv.Value >= 1.05 then
+            found.Speed = math.max(found.Speed or 0, math.clamp(math.round((speedNv.Value - 1) * 10), 1, 10))
+            local r, d = getMultiplierTimerInfo(speedNv)
+            if r then setExactTimer("Speed", r, d) end
+        end
+        local slowNv = (speedCap and speedCap:FindFirstChild("SlownessStatus")) or (speedMult and speedMult:FindFirstChild("SlowedStatus"))
+        if slowNv and isMultiplierActive(slowNv) and slowNv.Value <= 0.95 and slowNv.Value >= 0 then
+            found.Slowness = math.max(found.Slowness or 0, math.clamp(math.round((1 - slowNv.Value) * 10), 1, 10))
+            local r, d = getMultiplierTimerInfo(slowNv)
+            if r then setExactTimer("Slowness", r, d) end
+        end
+
+        -- 3. Replicated ResistanceMultipliers (Resistance / Vulnerable / Purified / Creatures)
+        local resFolder = model:FindFirstChild("ResistanceMultipliers")
+        local pulseResRem, pulseResDur = nil, nil
+        if resFolder then
+            local resNv = resFolder:FindFirstChild("ResistanceStatus")
+            if resNv and isMultiplierActive(resNv) and resNv.Value >= 10 then
+                local rLvl = math.clamp(math.round(resNv.Value / 20), 1, 10)
+                found.Resistance = math.max(found.Resistance or 0, rLvl)
+                local r, d = getMultiplierTimerInfo(resNv)
+                if r then
+                    setExactTimer("Resistance", r, d)
+                    -- Sync Helperbot Pulse Regen to exact server Pulse level (Lv1=5s, Lv2=6s, Lv3=7s), accounting for multi-Helperbot Resistance penalty!
+                    local hbCount = countLivingSurvivorsByActor("Helperbot")
+                    if role == "survivor" and rLvl == 1 and d and d >= 2.8 and d <= 7.2 and hbCount >= 1 then
+                        local regenDur
+                        if hbCount == 1 then
+                            regenDur = d
+                        elseif d > 3.05 then
+                            regenDur = math.clamp(math.round(d + 1.5 * (hbCount - 1)), 5, 7)
+                        else
+                            regenDur = getHelperbotPulseDuration()
+                        end
+                        local tStart = tonumber(resNv:GetAttribute("Tick"))
+                        local regenRem = if tStart then math.max(0, (tStart + regenDur) - workspace:GetServerTimeNow()) else (r + (regenDur - d))
+                        pulseResRem, pulseResDur = regenRem, regenDur
+                    end
+                end
+            end
+            local vulNv = resFolder:FindFirstChild("VulnerableStatus")
+            if vulNv and isMultiplierActive(vulNv) and vulNv.Value <= -10 then
+                found.Vulnerable = math.max(found.Vulnerable or 0, math.clamp(math.round(math.abs(vulNv.Value) / 20), 1, 10))
+                local r, d = getMultiplierTimerInfo(vulNv)
+                if r then setExactTimer("Vulnerable", r, d) end
+            end
+            local purNv = resFolder:FindFirstChild("PurifiedStatus")
+            if purNv and isMultiplierActive(purNv) and purNv.Value >= 10 then
+                found.Purified = found.Purified or 1
+                local r, d = getMultiplierTimerInfo(purNv)
+                if r then setExactTimer("Purified", r, d) end
+            end
+            local batsNv = resFolder:FindFirstChild("TheBats")
+            if batsNv and isMultiplierActive(batsNv) and batsNv.Value <= -10 then
+                found.Creatures = found.Creatures or 1
+                local r, d = getMultiplierTimerInfo(batsNv)
+                if r then setExactTimer("Creatures", r, d) end
+            end
+        end
+
+        -- 4. Replicated Character Attributes (Weakness, Strength, Helpless, Stunned, Undetectable, Invisibility, Oblivious, Glitched, Slateskin, Hemmorhage)
+        local weakNerf = tonumber(model:GetAttribute("WeaknessNerf"))
+        if weakNerf and weakNerf >= 5 then
+            found.Weakness = math.max(found.Weakness or 0, math.clamp(math.round(weakNerf / 10), 1, 10))
+        end
+        local strBuff = tonumber(model:GetAttribute("StrengthBuff"))
+        if strBuff and strBuff >= 10 then
+            found.Strength = math.max(found.Strength or 0, math.clamp(math.round(strBuff / 20), 1, 10))
+        end
+        if model:GetAttribute("AbilitiesDisabled") == true then
+            found.Helpless = found.Helpless or 1
+        end
+        local hum = model:FindFirstChildOfClass("Humanoid")
+        if model:GetAttribute("Stunned") == true
+            or (hum and hum:GetAttribute("Stunned") == true)
+            or (speedMult and speedMult:FindFirstChild("Stunned") ~= nil)
+            or st.PlayingStunAnim == true
+        then
+            found.Stunned = found.Stunned or 1
+        end
+        if model:GetAttribute("Undetectable") == true then
+            found.Undetectable = found.Undetectable or 1
+        end
+        if model:GetAttribute("MuteChaseThemes") == true then
+            found.Oblivious = found.Oblivious or 1
+        end
+        if model:GetAttribute("Glitching") == true then
+            found.Glitched = found.Glitched or 1
+        end
+        local invisT = tonumber(model:GetAttribute("InvisibilityTransparency"))
+        if invisT and invisT >= 0.15 then
+            found.Invisibility = math.max(found.Invisibility or 0, invisTransparencyToLevel(invisT))
+        end
+        if model:GetAttribute("FootstepOverride") == "SlateskinFootsteps"
+            or (speedMult and speedMult:FindFirstChild("SlateskinStatus") ~= nil) then
+            found.Slateskin = found.Slateskin or 3
+        end
+        local resAttr = tonumber(model:GetAttribute("Resonance"))
+        if resAttr and resAttr >= 1 then
+            found.Resonance = math.max(found.Resonance or 0, math.clamp(math.round(resAttr), 1, 3))
+        end
+        local atropaAttr = tonumber(model:GetAttribute("Atropa"))
+        if atropaAttr and atropaAttr >= 1 then
+            found.Atropa = math.max(found.Atropa or 0, math.clamp(math.round(atropaAttr), 1, 6))
+        end
+        -- Hemmorhage: server sets HemmorhageProgress (0..100) + HemmorhagePrompt; Sixer.Config.HemorrhageDuration = 100s; ONLY Demonic Pursuit stacks 1..3!
+        local pp = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+        if model:GetAttribute("HemmorhageProgress") ~= nil or (pp and pp:FindFirstChild("HemmorhagePrompt") ~= nil) then
+            local hLvl = math.clamp(math.max(if st.HemoPursuitHit then (st.HemoMeasuredLevel or 1) else 1, st.HemoStackLevel or 1), 1, 3)
+            found.Hemmorhage = math.max(found.Hemmorhage or 0, hLvl)
+            if not st.HemoUntil then
+                refreshHemorrhageTimer(model, now)
+            end
+            setExactTimer("Hemmorhage", math.max(0, st.HemoUntil - now), st.HemoDuration or 100.0)
+        else
+            st.HemoStackLevel = nil
+            st.HemoMeasuredLevel = nil
+            st.HemoUntil = nil
+            st.HemoDuration = nil
+            st.HemoPursuitHit = nil
+        end
+
+        -- 5. Helperbot Inspire Haste timer display (charge tracking runs globally for all Survivors in updateSurvivorGlobalTrackers!)
+        if role == "survivor" then
+            if st.HasteUntil and now < st.HasteUntil then
+                found.Haste = found.Haste or 5
+                setExactTimer("Haste", math.max(0, st.HasteUntil - now), 2.0)
+            else
+                st.HasteUntil = nil
+            end
+        end
+
+        -- 6. Replicated VFX / Particles / StatusSFX / Highlights
+        local torsoPart = model:FindFirstChild("Torso") or model:FindFirstChild("UpperTorso")
+        local headPart = model:FindFirstChild("Head")
+        local resHasNumber1, resHasSmoke, resHasGlow = false, false, false
+
+        if pp then
+            for _, ch in ipairs(pp:GetChildren()) do
+                if ch.Name == "FireParticles" then
+                    local bats = ch:FindFirstChild("Bats")
+                    local fire = ch:FindFirstChild("fire")
+                    if bats and bats:IsA("ParticleEmitter") and bats.Enabled then
+                        found.Creatures = found.Creatures or 1
+                    elseif fire and fire:IsA("ParticleEmitter") and fire.Enabled then
+                        found.Burning = found.Burning or 1
+                    end
+                elseif ch.Name == "Glow" and ch:IsA("ParticleEmitter") and ch.Enabled and role == "killer" then
+                    resHasGlow = true
+                elseif ch:IsA("Sound") and ch.Volume > 0.18 then
+                    local sfxStatus = string.match(ch.Name, "^(.+)StatusSFX$")
+                    if sfxStatus and STATUS_STYLES[sfxStatus] and not found[sfxStatus] then
+                        found[sfxStatus] = 1
+                    end
+                end
+            end
+        end
+
+        for _, part in ipairs({ pp, torsoPart, headPart }) do
+            if part and part:IsA("BasePart") then
+                for _, ch in ipairs(part:GetChildren()) do
+                    if ch:IsA("ParticleEmitter") and ch.Enabled then
+                        local cn = ch.Name
+                        if CORRUPT_FX_NAMES[cn] then
+                            -- John Doe Trail gives Corrupted 2 (3s); Digital Footprint gives Corrupted 1 (10s)
+                            local isFp = st.FootprintCorruptUntil and now < st.FootprintCorruptUntil
+                            found.Corrupted = math.max(found.Corrupted or 0, if isFp then 1 else 2)
+                        elseif cn == "Number1" then
+                            resHasNumber1 = true
+                        elseif cn == "Smokeback" then
+                            resHasSmoke = true
+                        end
+                    end
+                end
+            end
+        end
+        if resHasGlow then
+            found.Resonance = math.max(found.Resonance or 0, 3)
+        elseif resHasNumber1 and resHasSmoke then
+            found.Resonance = math.max(found.Resonance or 0, 2)
+        elseif resHasNumber1 then
+            found.Resonance = math.max(found.Resonance or 0, 1)
+        end
+
+        if not found.Poisoned and not st.NaturalPoisonGreen
+            and torsoPart and torsoPart:IsA("BasePart") and headPart and headPart:IsA("BasePart")
+            and isPoisonGreenColor(torsoPart.Color) and isPoisonGreenColor(headPart.Color)
+        then
+            found.Poisoned = 1
+        end
+
+        -- Upgrade Poisoned level using tracked 1x1x1x1 stacks & live DoT tick measurement (1..5)
+        if found.Poisoned then
+            local pStack = (st.PoisonStackUntil and now < st.PoisonStackUntil and st.PoisonStackLevel) or 1
+            local pMeas = st.PoisonMeasuredLevel or 1
+            found.Poisoned = math.clamp(math.max(found.Poisoned, pStack, pMeas), 1, 5)
+            if st.PoisonStackUntil and now < st.PoisonStackUntil then
+                setExactTimer("Poisoned", math.max(0, st.PoisonStackUntil - now), st.PoisonStackDur or 5.0)
+            end
+        else
+            st.PoisonStackLevel = nil
+            st.PoisonStackUntil = nil
+            st.PoisonStackDur = nil
+            st.PoisonMeasuredLevel = nil
+        end
+
+        for _, ch in ipairs(model:GetChildren()) do
+            if ch:IsA("Highlight") then
+                if ch:GetAttribute("SubspaceOutline") == true then
+                    found.Subspaced = found.Subspaced or 1
+                elseif ch.Name == "PlayerAura" and role == "survivor" and not (st.HallucClearedUntil and now < st.HallucClearedUntil) then
+                    local hLvl = matchHallucinationAuraLevel(ch.FillColor) or matchHallucinationAuraLevel(ch.OutlineColor)
+                    if hLvl then
+                        found.Hallucination = math.max(found.Hallucination or 0, hLvl)
+                    end
+                end
+            elseif ch.Name == "IceBlock" then
+                found.Frozen = found.Frozen or 1
+            end
+        end
+
+        st.LastKnownPoisoned = (found.Poisoned ~= nil)
+        st.LastKnownOtherDot = (found.Burning ~= nil or found.Poisoned ~= nil or found.Corrupted ~= nil or found.Creatures ~= nil)
+
+        -- 7. Elliot Rush Hour window (exact 4.0s timer + charge-tracked & velocity-refined Speed 1/2/3 + post-buff Exhausted 1/2/3 for 4s)
+        if st.RushHour then
+            local rLvl = st.RushHour.MeasuredLevel or st.RushHour.ChargeLevel or 1
+            if now < st.RushHour.Until then
+                found.Speed = math.max(found.Speed or 0, rLvl)
+                setExactTimer("Speed", math.max(0, st.RushHour.Until - now), st.RushHour.Duration)
+            else
+                if st.RushHour.Empowered then
+                    addInferredStatus(model, "Exhausted", rLvl, 4.0, st.RushHour.Until)
+                end
+                st.RushHour = nil
+            end
+        end
+
+        -- 8. Event-inferred, Map Hazard, and Live Velocity statuses (evaluated BEFORE health-tick fallbacks so exact hit/ability timers win!)
+        if st.Inferred then
+            for sKey, entry in pairs(st.Inferred) do
+                if now < entry.Until then
+                    found[sKey] = math.max(found[sKey] or 0, entry.Level)
+                    if not exactTimers[sKey] and entry.Duration and entry.Duration > 0 then
+                        setExactTimer(sKey, math.max(0, entry.Until - now), entry.Duration)
+                    end
+                else
+                    st.Inferred[sKey] = nil
+                end
+            end
+        end
+        -- Sync Helperbot Pulse Regeneration directly to server-exact ResistanceStatus Pulse level (Lv1=5s, Lv2=6s, Lv3=7s; excludes Veeronica)
+        if pulseResRem and (model:GetAttribute("ActorName") or model.Name) ~= "Veeronica" then
+            found.Regeneration = math.max(found.Regeneration or 0, 1)
+            setExactTimer("Regeneration", pulseResRem, pulseResDur)
+        end
+
+        -- 9. Health-tick detected Regeneration & Bleeding (fallback only when no exact inferred/server timer exists)
+        if st.TickRegen then
+            if now < st.TickRegen.Until then
+                found.Regeneration = math.max(found.Regeneration or 0, st.TickRegen.Level)
+                if not exactTimers.Regeneration then
+                    setExactTimer("Regeneration", math.max(0, st.TickRegen.Duration - (now - st.TickRegen.StartAt)), st.TickRegen.Duration)
+                end
+            else
+                st.TickRegen = nil
+            end
+        end
+        if st.TickBleed then
+            if now < st.TickBleed.Until and not st.LastKnownOtherDot then
+                found.Bleeding = math.max(found.Bleeding or 0, st.TickBleed.Level)
+                if not exactTimers.Bleeding then
+                    setExactTimer("Bleeding", math.max(0, st.TickBleed.Duration - (now - st.TickBleed.StartAt)), st.TickBleed.Duration)
+                end
+            else
+                st.TickBleed = nil
+            end
+        end
+        if st.HazardSlow then
+            if now < st.HazardSlow.Until then
+                found.Slowness = math.max(found.Slowness or 0, st.HazardSlow.Level)
+            else
+                st.HazardSlow = nil
+            end
+        end
+        if st.VelSpeed then
+            if now < st.VelSpeed.Until then
+                -- If an inferred Speed exists, let velocity refine its level when higher (e.g., Unstable Eye / Bloxy Cola)
+                found.Speed = math.max(found.Speed or 0, st.VelSpeed.Level)
+            else
+                st.VelSpeed = nil
+            end
+        end
+        if st.VelSlow then
+            if now < st.VelSlow.Until then
+                found.Slowness = math.max(found.Slowness or 0, st.VelSlow.Level)
+            else
+                st.VelSlow = nil
+            end
+        end
+
+        -- 10. Build timers & sorted output list (with millisecond side timer + bottom progress bar)
+        st.ActiveTimers = st.ActiveTimers or {}
+        for key in pairs(st.ActiveTimers) do
+            if not found[key] then
+                st.ActiveTimers[key] = nil
+            end
+        end
+
+        local list = {}
+        for key, lvl in pairs(found) do
+            local prog = 1
+            local timerText = ""
+            local et = exactTimers[key]
+            if et then
+                if et.Rem == math.huge then
+                    prog = 1
+                    timerText = "∞"
+                else
+                    prog = math.clamp(et.Rem / math.max(et.Dur, 0.01), 0, 1)
+                    timerText = string.format("%.2fs", et.Rem)
+                end
+            else
+                -- Continuous/velocity-only Slowness/Speed (e.g. standing in water or live velocity without fixed timer)
+                local isContinuousVel = (key == "Speed" and st.VelSpeed and (not st.Inferred or not st.Inferred.Speed) and not st.RushHour)
+                    or (key == "Slowness" and (st.VelSlow or st.HazardSlow) and (not st.Inferred or not st.Inferred.Slowness))
+                if isContinuousVel then
+                    prog = 1
+                    timerText = ""
+                else
+                    local t = st.ActiveTimers[key]
+                    local actorName = model:GetAttribute("ActorName") or model.Name
+                    local defaultDur = STATUS_DEFAULT_DURATIONS[key] or 8.0
+                    if key == "Stunned" and actorName == "JohnDoe" then
+                        defaultDur = 2.175
+                    elseif key == "Helpless" then
+                        if role == "survivor" then
+                            local kName = getActiveKillerName()
+                            if kName == "Slasher" or kName == "Jason" or kName == "SlasherMasked" then
+                                defaultDur = 8.0
+                            elseif kName == "1x1x1x1" or kName == "1x1x1x1Masked" then
+                                defaultDur = 5.0
+                            elseif kName == "Stalker" then
+                                defaultDur = 10.0
+                            end
+                        else
+                            defaultDur = 3.0 * getTaphMultiPenalty()
+                        end
+                    elseif key == "Invisibility" or key == "Undetectable" then
+                        if actorName == "007n7" then
+                            defaultDur = 5.0
+                        elseif actorName == "Noob" then
+                            defaultDur = 7.0
+                        elseif actorName == "Nosferatu" then
+                            defaultDur = 10.0
+                        elseif actorName == "TwoTime" then
+                            defaultDur = 15.0
+                        end
+                    elseif key == "Weakness" then
+                        if lvl == 3 then
+                            defaultDur = 3.0
+                        elseif lvl == 5 then
+                            defaultDur = 6.0 * getTaphMultiPenalty()
+                        end
+                    elseif key == "Subspaced" then
+                        defaultDur = 6.0 * getTaphMultiPenalty()
+                    elseif key == "Vulnerable" then
+                        if actorName == "TwoTime" then
+                            defaultDur = 12.0
+                        else
+                            defaultDur = 15.0
+                        end
+                    elseif key == "Resistance" then
+                        if actorName == "Guest1337" then
+                            defaultDur = if lvl >= 5 then 1.0 elseif lvl == 3 then 0.5 else 3.0
+                        elseif actorName == "Shedletsky" or actorName == "ShedletskyMasked" then
+                            defaultDur = 0.55
+                        elseif actorName == "TwoTime" and lvl == 1 then
+                            defaultDur = 0.7
+                        elseif actorName == "Veeronica" and lvl == 2 then
+                            defaultDur = 3.0
+                        elseif lvl >= 2 then
+                            defaultDur = 6.0
+                        elseif role == "survivor" and lvl == 1 and countLivingSurvivorsByActor("Helperbot") >= 1 then
+                            local hbC = countLivingSurvivorsByActor("Helperbot")
+                            defaultDur = math.max(3.0, getHelperbotPulseDuration() - 1.5 * (hbC - 1))
+                        end
+                    end
+                    defaultDur = getEffectiveDuration(model, key, defaultDur)
+                    if not t or (not t.Exact and lvl > (t.Level or 0)) then
+                        t = { StartAt = now, Duration = defaultDur, Level = lvl }
+                        st.ActiveTimers[key] = t
+                    elseif t and lvl > (t.Level or 0) then
+                        t.Level = lvl
+                    end
+                    if t.Duration == math.huge then
+                        prog = 1
+                        timerText = "∞"
+                    else
+                        local rem = math.max(0, t.Duration - (now - t.StartAt))
+                        prog = math.clamp(rem / math.max(t.Duration, 0.01), 0, 1)
+                        -- If server-replicated status is still active past estimated duration, show "+" instead of a stuck 0.00s
+                        timerText = if rem > 0.01 then string.format("%.2fs", rem) else "..."
+                    end
+                end
+            end
+
+            local visibleMap = Settings.StatusEspVisibleEffects
+            if type(visibleMap) ~= "table" or visibleMap[key] ~= false then
+                local style = STATUS_STYLES[key]
+                local label = if style then style.Label else key
+                local color = if style then style.Color else Color3.fromRGB(235, 235, 245)
+                local order = if style then style.Order else 99
+                table.insert(list, {
+                    Key = key,
+                    Text = label .. " " .. tostring(lvl),
+                    TimerText = timerText,
+                    Color = color,
+                    Order = order,
+                    Progress = prog,
+                })
+            end
+        end
+        table.sort(list, function(a, b)
+            if a.Order ~= b.Order then
+                return a.Order < b.Order
+            end
+            return a.Key < b.Key
+        end)
+        return list
+    end
+
+    local function syncStatusEspPositions()
+        local cam = workspace.CurrentCamera
+        local baseYDefault = math.clamp(tonumber(Settings.AbilityEspHeightOffset) or 4.0, -1, 10)
+        local stackGapPx = math.clamp(math.round(tonumber(Settings.StatusEspStackGap) or 8), 0, 40)
+        for model, st in pairs(trackedStatus) do
+            local bb = st.Billboard
+            local root = bb and bb.Adornee
+            local stackEntry = ToolkitState.espStack and ToolkitState.espStack[model]
+            if bb and bb.Enabled and root and root:IsA("BasePart") then
+                local baseY = (stackEntry and stackEntry.BaseY) or baseYDefault
+                local anchorPos = root.Position + Vector3.new(0, baseY, 0)
+                local studsPerPx = getEspStudsPerPixel(cam, anchorPos)
+                local distScale = getEspWorldScale(cam, anchorPos, Settings.StatusEspDistanceScaling, Settings.StatusEspCloseShrink, Settings.StatusEspCloseShrinkRange)
+                local scaledW = math.max(12, math.ceil((st.UnscaledW or 60) * distScale))
+                local scaledH = math.max(8, math.ceil((st.UnscaledH or 24) * distScale))
+                local scaledGap = math.round(stackGapPx * distScale)
+                local bottomPx = if (stackEntry and stackEntry.AbilityVisible) then ((stackEntry.AbilityPxH or 0) + scaledGap) else 0
+                bb.Size = UDim2.fromOffset(scaledW, scaledH)
+                if st.Scale then
+                    st.Scale.Scale = distScale
+                end
+                bb.StudsOffsetWorldSpace = Vector3.new(0, baseY, 0)
+                bb.StudsOffset = Vector3.new(0, bottomPx * studsPerPx, 0)
+                if not stackEntry then
+                    stackEntry = {}
+                    ToolkitState.espStack[model] = stackEntry
+                end
+                stackEntry.BaseY = baseY
+                stackEntry.StatusVisible = true
+                stackEntry.StatusTopPx = bottomPx + scaledH
+            elseif stackEntry then
+                stackEntry.StatusVisible = false
+                stackEntry.StatusTopPx = 0
+            end
+        end
+    end
+
+    local function updateAllStatusEsp()
+        local enabled = Settings.StatusEspEnabled ~= false
+        if not enabled then
+            for model, st in pairs(trackedStatus) do
+                if st.Billboard then
+                    st.Billboard.Enabled = false
+                end
+                if ToolkitState.espStack and ToolkitState.espStack[model] then
+                    ToolkitState.espStack[model].StatusVisible = false
+                    ToolkitState.espStack[model].StatusTopPx = 0
+                end
+            end
+            return
+        end
+
+        local now = os.clock()
+        local showSurvivors = Settings.StatusEspShowSurvivors ~= false
+        local showKillers = Settings.StatusEspShowKillers ~= false
+        local hideSelf = Settings.StatusEspHideSelf ~= false
+        local textSize = math.clamp(math.round(tonumber(Settings.StatusEspTextSize) or 14), 0, 72)
+        local timerTextSize = math.clamp(math.round(tonumber(Settings.StatusEspTimerSize) or 13), 0, 72)
+        local showTimer = Settings.StatusEspShowTimer ~= false
+        local showBar = Settings.StatusEspShowBar ~= false
+        local maxDist = math.clamp(math.round(tonumber(Settings.StatusEspMaxDistance) or 180), 25, 300)
+
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
+        local cam = workspace.CurrentCamera
+        local camPos = if cam then cam.CFrame.Position else nil
+        local inspireZones = collectInspirePositions()
+
+        local activeSet = {}
+        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+            if getTrackedStatusRole(surv) then
+                activeSet[surv] = "survivor"
+                ensureStatusEntry(surv)
+            end
+        end
+        for _, killer in ipairs(KillersFolder:GetChildren()) do
+            if getTrackedStatusRole(killer) then
+                activeSet[killer] = "killer"
+                ensureStatusEntry(killer)
+            end
+        end
+
+        for model, st in pairs(trackedStatus) do
+            local role = activeSet[model]
+            if not role then
+                removeStatusEntry(model)
+            else
+                -- Always run Killer global trackers (Noli Observant, Slasher Behead/Gashing anims) AND Survivor global trackers (Helperbot Inspire 4s Pulse Lv1/2/3 charging + LocalPlayer Digital Footprint OBB) even when hideSelf == true!
+                if role == "killer" then
+                    updateKillerGlobalTrackers(model, st, now)
+                elseif role == "survivor" then
+                    updateSurvivorGlobalTrackers(model, st, now, inspireZones)
+                    if model == myChar then
+                        local lr = model:FindFirstChild("HumanoidRootPart")
+                        if lr and lr:IsA("BasePart") then
+                            checkMapHazardZone(model, role, st, now, lr, model:FindFirstChildOfClass("Humanoid"))
+                        end
+                    end
+                end
+                local roleVisible = if role == "killer" then showKillers else showSurvivors
+                local hum = model:FindFirstChildOfClass("Humanoid")
+                local bb = st.Billboard
+                local root = bb and bb.Adornee
+                if not roleVisible or not hum or hum.Health <= 0 or (hideSelf and model == myChar) or not root or not root:IsA("BasePart") then
+                    if bb then
+                        bb.Enabled = false
+                    end
+                    st.LastPxH = 0
+                else
+                    local checkPos = if myRoot and myRoot:IsA("BasePart") then myRoot.Position else camPos
+                    local checkDist = if checkPos then (checkPos - root.Position).Magnitude else 0
+                    if checkDist > maxDist then
+                        bb.Enabled = false
+                        st.LastPxH = 0
+                    else
+                        updateVelocitySpeedInference(model, role, st, now)
+                        local statuses = collectActiveStatusesForModel(model, role, st, now, inspireZones)
+                        if #statuses == 0 then
+                            bb.Enabled = false
+                            st.LastPxH = 0
+                        else
+                            -- Centered multi-row layout (max 4 pills/row, zero clipping!) + supports Name/Timer Text Size = 0..72 cleanly
+                            local showNameText = textSize > 0
+                            local showTimerText = showTimer and timerTextSize > 0
+                            local contentH = if showNameText
+                                then math.max(textSize, if showTimerText then timerTextSize else textSize)
+                                elseif showTimerText then timerTextSize
+                                else 0
+                            local pillHeight = if contentH > 0
+                                then (contentH + (if showBar then 13 else 9))
+                                else (if showBar then 10 else 8)
+                            local hGap, vGap = 5, 4
+                            local padX, padY = 6, 4
+                            local maxPerRow = 4
+                            local rows = {}
+                            local measured = {}
+
+                            for idx, item in ipairs(statuses) do
+                                local nameW = 0
+                                if showNameText then
+                                    local nameBounds = TextService:GetTextSize(item.Text, textSize, Enum.Font.GothamBold, Vector2.new(900, 200))
+                                    nameW = math.ceil(nameBounds.X) + 2
+                                end
+                                local hasTimer = showTimerText and item.TimerText ~= ""
+                                local timerW = 0
+                                if hasTimer then
+                                    local tBounds = TextService:GetTextSize(item.TimerText, timerTextSize, Enum.Font.Code, Vector2.new(300, 200))
+                                    timerW = math.ceil(tBounds.X) + 2
+                                end
+                                local gap = if (showNameText and hasTimer) then 6 else 0
+                                local minW = if (showNameText or hasTimer) then 38 else 34
+                                local pillWidth = math.max(minW, 14 + nameW + gap + timerW)
+                                measured[idx] = {
+                                    Item = item,
+                                    Width = pillWidth,
+                                    NameW = nameW,
+                                    TimerW = timerW,
+                                    HasTimer = hasTimer,
+                                }
+                                local rowIdx = math.floor((idx - 1) / maxPerRow) + 1
+                                rows[rowIdx] = rows[rowIdx] or { Indices = {}, Width = 0 }
+                                local row = rows[rowIdx]
+                                table.insert(row.Indices, idx)
+                                row.Width += pillWidth + (if #row.Indices > 1 then hGap else 0)
+                            end
+
+                            local maxRowW = 0
+                            for _, row in ipairs(rows) do
+                                if row.Width > maxRowW then
+                                    maxRowW = row.Width
+                                end
+                            end
+                            local numRows = #rows
+                            local totalW = maxRowW + padX * 2
+                            local totalH = numRows * pillHeight + math.max(0, numRows - 1) * vGap + padY * 2
+                            local textBottomInset = if showBar then -6 else -2
+
+                            for rIdx, row in ipairs(rows) do
+                                -- Row 1 sits at the bottom (closest to Ability icons), Row 2+ stack cleanly upward
+                                local yTop = totalH - padY - rIdx * pillHeight - (rIdx - 1) * vGap
+                                local curX = math.floor((totalW - row.Width) * 0.5)
+                                for _, idx in ipairs(row.Indices) do
+                                    local m = measured[idx]
+                                    local item = m.Item
+                                    local pill = getOrCreatePill(st, idx)
+
+                                    pill.Frame.Position = UDim2.fromOffset(curX, yTop)
+                                    pill.Frame.Size = UDim2.fromOffset(m.Width, pillHeight)
+                                    pill.Frame.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+                                    pill.Frame.BackgroundTransparency = 0.2
+                                    if pill.Corner then
+                                        pill.Corner.CornerRadius = UDim.new(0, 7)
+                                    end
+                                    pill.Stroke.Enabled = true
+                                    pill.Stroke.Thickness = 1.4
+                                    pill.Stroke.Color = item.Color
+
+                                    if showNameText then
+                                        pill.Label.Visible = true
+                                        pill.Label.TextSize = textSize
+                                        pill.Label.TextColor3 = item.Color
+                                        pill.Label.Text = item.Text
+                                        if m.HasTimer then
+                                            pill.Label.TextXAlignment = Enum.TextXAlignment.Left
+                                            pill.Label.Position = UDim2.fromOffset(7, 1)
+                                            pill.Label.Size = UDim2.new(0, m.NameW, 1, textBottomInset)
+                                            pill.TimerLabel.Visible = true
+                                            pill.TimerLabel.TextXAlignment = Enum.TextXAlignment.Right
+                                            pill.TimerLabel.TextSize = timerTextSize
+                                            pill.TimerLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+                                            pill.TimerLabel.Text = item.TimerText
+                                            pill.TimerLabel.AnchorPoint = Vector2.new(1, 0)
+                                            pill.TimerLabel.Position = UDim2.new(1, -7, 0, 1)
+                                            pill.TimerLabel.Size = UDim2.new(0, m.TimerW, 1, textBottomInset)
+                                        else
+                                            pill.Label.TextXAlignment = Enum.TextXAlignment.Center
+                                            pill.Label.Position = UDim2.fromOffset(0, 1)
+                                            pill.Label.Size = UDim2.new(1, 0, 1, textBottomInset)
+                                            pill.TimerLabel.Visible = false
+                                        end
+                                    else
+                                        pill.Label.Visible = false
+                                        if m.HasTimer then
+                                            pill.TimerLabel.Visible = true
+                                            pill.TimerLabel.TextXAlignment = Enum.TextXAlignment.Center
+                                            pill.TimerLabel.TextSize = timerTextSize
+                                            pill.TimerLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+                                            pill.TimerLabel.Text = item.TimerText
+                                            pill.TimerLabel.AnchorPoint = Vector2.new(0, 0)
+                                            pill.TimerLabel.Position = UDim2.fromOffset(0, 1)
+                                            pill.TimerLabel.Size = UDim2.new(1, 0, 1, textBottomInset)
+                                        else
+                                            pill.TimerLabel.Visible = false
+                                        end
+                                    end
+                                    if pill.TimerTrack then
+                                        pill.TimerTrack.Visible = showBar
+                                    end
+                                    if pill.TimerFill then
+                                        pill.TimerFill.BackgroundColor3 = item.Color
+                                        pill.TimerFill.Size = UDim2.fromScale(math.clamp(item.Progress or 1, 0, 1), 1)
+                                    end
+                                    pill.Frame.Visible = true
+                                    curX += m.Width + hGap
+                                end
+                            end
+                            for idx = #statuses + 1, #st.Pills do
+                                st.Pills[idx].Frame.Visible = false
+                            end
+
+                            bb.MaxDistance = maxDist
+                            bb.SizeOffset = Vector2.new(0, 0.5)
+                            st.Container.Size = UDim2.fromOffset(totalW, totalH)
+                            st.UnscaledW = totalW
+                            st.UnscaledH = totalH
+                            st.LastPxH = totalH
+                            bb.Enabled = true
+                        end
+                    end
+                end
+            end
+        end
+        syncStatusEspPositions()
+    end
+
+    local lastStatusTick = 0
+    ToolkitState.connect(RunService.RenderStepped, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        local now = os.clock()
+        if (now - lastStatusTick) >= 0.03 then
+            lastStatusTick = now
+            updateAllStatusEsp()
+        else
+            -- Lock exact pixel-stacked height every single RenderStepped frame so Ability/Status/Cola never clip or jitter while moving!
+            syncStatusEspPositions()
+        end
+    end)
+
+    ToolkitState.connect(SurvivorsFolder.ChildRemoved, function(child)
+        removeStatusEntry(child)
+    end)
+    ToolkitState.connect(KillersFolder.ChildRemoved, function(child)
+        removeStatusEntry(child)
+    end)
+
+    ToolkitState.statusEsp = {
+        updateAll = updateAllStatusEsp,
+        destroy = function()
+            for model in pairs(trackedStatus) do
+                removeStatusEntry(model)
+            end
+            if statusFolder then
+                pcall(function()
+                    statusFolder:Destroy()
+                end)
+            end
+            cleanupStatusEsp()
         end,
     }
 end)()
@@ -12995,6 +16951,9 @@ Library:OnUnload(function()
     if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.destroy) == "function" then
         ToolkitState.abilityEsp.destroy()
     end
+    if type(ToolkitState.statusEsp) == "table" and type(ToolkitState.statusEsp.destroy) == "function" then
+        ToolkitState.statusEsp.destroy()
+    end
 end)
 
 ToolkitState.onCleanup(function()
@@ -13016,6 +16975,9 @@ ToolkitState.onCleanup(function()
     end
     if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.destroy) == "function" then
         ToolkitState.abilityEsp.destroy()
+    end
+    if type(ToolkitState.statusEsp) == "table" and type(ToolkitState.statusEsp.destroy) == "function" then
+        ToolkitState.statusEsp.destroy()
     end
     runElevated(function()
         if not Library.Unloaded then
