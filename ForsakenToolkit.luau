@@ -571,6 +571,35 @@ function gwHud.sanitizePos(pos)
     }
 end
 
+function gwHud.sanitizeColor(val, defRgb)
+    local d = defRgb or { R = 255, G = 224, B = 90 }
+    if typeof(val) == "Color3" then
+        return {
+            R = math.clamp(math.round(val.R * 255), 0, 255),
+            G = math.clamp(math.round(val.G * 255), 0, 255),
+            B = math.clamp(math.round(val.B * 255), 0, 255),
+        }
+    end
+    if type(val) == "table" then
+        local r = tonumber(val.R)
+        local g = tonumber(val.G)
+        local b = tonumber(val.B)
+        if r and g and b then
+            return {
+                R = math.clamp(math.round(r), 0, 255),
+                G = math.clamp(math.round(g), 0, 255),
+                B = math.clamp(math.round(b), 0, 255),
+            }
+        end
+    end
+    return { R = d.R, G = d.G, B = d.B }
+end
+
+function gwHud.colorToColor3(val, defRgb)
+    local c = gwHud.sanitizeColor(val, defRgb)
+    return Color3.fromRGB(c.R, c.G, c.B)
+end
+
 local function readSavedConfigFromDisk()
     if not hasFilePersistence then
         return nil
@@ -622,7 +651,28 @@ if type(Settings) ~= "table" then
         GuestReverseChargeTurnSpeed = 80,
         GuestReverseChargeFlipDelay = 0.05,
         StunImmunityHudEnabled = true,
+        StunImmunityShowInLobby = false,
+        StunImmunityHideWhenKiller = false,
+        StunImmunityHudScale = 87,
         StunImmunityHudPos = nil,
+        BloxyColaWarningEnabled = true,
+        BloxyColaWarningScale = 82,
+        BloxyColaHeightOffset = 4.6,
+        BloxyColaMaxDistance = 127,
+        AbilityEspEnabled = true,
+        AbilityEspShowSurvivors = true,
+        AbilityEspShowKillers = true,
+        AbilityEspCooldownOnly = true,
+        AbilityEspShowTimer = true,
+        AbilityEspShowName = true,
+        AbilityEspHideSelf = true,
+        AbilityEspIconSize = 56,
+        AbilityEspHeightOffset = 4.0,
+        AbilityEspMaxDistance = 180,
+        AbilityEspTimerSize = 18,
+        AbilityEspTimerColor = { R = 255, G = 224, B = 90 },
+        AbilityEspNameSize = 16,
+        AbilityEspNameColor = { R = 115, G = 235, B = 255 },
         LegacyTwoTime = character ~= nil and character:FindFirstChild("__LocalLegacyTwoTime") ~= nil,
         GUIKeybind = "RightControl",
     }
@@ -701,9 +751,75 @@ if type(Settings) ~= "table" then
         if type(saved.StunImmunityHudEnabled) == "boolean" then
             Settings.StunImmunityHudEnabled = saved.StunImmunityHudEnabled
         end
+        if type(saved.StunImmunityShowInLobby) == "boolean" then
+            Settings.StunImmunityShowInLobby = saved.StunImmunityShowInLobby
+        end
+        if type(saved.StunImmunityHideWhenKiller) == "boolean" then
+            Settings.StunImmunityHideWhenKiller = saved.StunImmunityHideWhenKiller
+        end
+        if tonumber(saved.StunImmunityHudScale) ~= nil then
+            Settings.StunImmunityHudScale = math.clamp(math.round(tonumber(saved.StunImmunityHudScale) :: number), 50, 150)
+        end
         local savedStunHudPos = gwHud.sanitizePos(saved.StunImmunityHudPos)
         if savedStunHudPos then
             Settings.StunImmunityHudPos = savedStunHudPos
+        end
+        if type(saved.BloxyColaWarningEnabled) == "boolean" then
+            Settings.BloxyColaWarningEnabled = saved.BloxyColaWarningEnabled
+        end
+        if tonumber(saved.BloxyColaWarningScale) ~= nil then
+            Settings.BloxyColaWarningScale = math.clamp(math.round(tonumber(saved.BloxyColaWarningScale) :: number), 40, 150)
+        elseif type(saved.BloxyColaCompactWarning) == "boolean" and saved.BloxyColaCompactWarning then
+            Settings.BloxyColaWarningScale = 70
+        end
+        if tonumber(saved.BloxyColaHeightOffset) ~= nil then
+            Settings.BloxyColaHeightOffset = math.clamp(math.round((tonumber(saved.BloxyColaHeightOffset) :: number) * 10) / 10, -1, 10)
+        end
+        if tonumber(saved.BloxyColaMaxDistance) ~= nil then
+            Settings.BloxyColaMaxDistance = math.clamp(math.round(tonumber(saved.BloxyColaMaxDistance) :: number), 25, 300)
+        end
+        if type(saved.AbilityEspEnabled) == "boolean" then
+            Settings.AbilityEspEnabled = saved.AbilityEspEnabled
+        end
+        if type(saved.AbilityEspShowSurvivors) == "boolean" then
+            Settings.AbilityEspShowSurvivors = saved.AbilityEspShowSurvivors
+        end
+        if type(saved.AbilityEspShowKillers) == "boolean" then
+            Settings.AbilityEspShowKillers = saved.AbilityEspShowKillers
+        end
+        if type(saved.AbilityEspCooldownOnly) == "boolean" then
+            Settings.AbilityEspCooldownOnly = saved.AbilityEspCooldownOnly
+        end
+        if type(saved.AbilityEspShowTimer) == "boolean" then
+            Settings.AbilityEspShowTimer = saved.AbilityEspShowTimer
+        end
+        if type(saved.AbilityEspShowName) == "boolean" then
+            Settings.AbilityEspShowName = saved.AbilityEspShowName
+        end
+        if type(saved.AbilityEspHideSelf) == "boolean" then
+            Settings.AbilityEspHideSelf = saved.AbilityEspHideSelf
+        end
+        if tonumber(saved.AbilityEspIconSize) ~= nil then
+            local rawIconSize = math.round(tonumber(saved.AbilityEspIconSize) :: number)
+            Settings.AbilityEspIconSize = if rawIconSize > 120 then 56 else math.clamp(rawIconSize, 24, 120)
+        end
+        if tonumber(saved.AbilityEspHeightOffset) ~= nil then
+            Settings.AbilityEspHeightOffset = math.clamp(math.round((tonumber(saved.AbilityEspHeightOffset) :: number) * 10) / 10, -1, 10)
+        end
+        if tonumber(saved.AbilityEspMaxDistance) ~= nil then
+            Settings.AbilityEspMaxDistance = math.clamp(math.round(tonumber(saved.AbilityEspMaxDistance) :: number), 25, 300)
+        end
+        if tonumber(saved.AbilityEspTimerSize) ~= nil then
+            Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(saved.AbilityEspTimerSize) :: number), 6, 32)
+        end
+        if saved.AbilityEspTimerColor ~= nil then
+            Settings.AbilityEspTimerColor = gwHud.sanitizeColor(saved.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
+        end
+        if tonumber(saved.AbilityEspNameSize) ~= nil then
+            Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(saved.AbilityEspNameSize) :: number), 6, 28)
+        end
+        if saved.AbilityEspNameColor ~= nil then
+            Settings.AbilityEspNameColor = gwHud.sanitizeColor(saved.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
         end
         if type(saved.LegacyTwoTime) == "boolean" then
             Settings.LegacyTwoTime = saved.LegacyTwoTime
@@ -766,7 +882,52 @@ Settings.GuestReverseChargeFlipDelay = math.clamp(math.round((tonumber(Settings.
 if type(Settings.StunImmunityHudEnabled) ~= "boolean" then
     Settings.StunImmunityHudEnabled = true
 end
+if type(Settings.StunImmunityShowInLobby) ~= "boolean" then
+    Settings.StunImmunityShowInLobby = false
+end
+if type(Settings.StunImmunityHideWhenKiller) ~= "boolean" then
+    Settings.StunImmunityHideWhenKiller = false
+end
+Settings.StunImmunityHudScale = math.clamp(math.round(tonumber(Settings.StunImmunityHudScale) or 87), 50, 150)
 Settings.StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos)
+if type(Settings.BloxyColaWarningEnabled) ~= "boolean" then
+    Settings.BloxyColaWarningEnabled = true
+end
+Settings.BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 82), 40, 150)
+Settings.BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or 4.6) * 10) / 10, -1, 10)
+Settings.BloxyColaCompactWarning = nil
+Settings.BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 127), 25, 300)
+if type(Settings.AbilityEspEnabled) ~= "boolean" then
+    Settings.AbilityEspEnabled = true
+end
+if type(Settings.AbilityEspShowSurvivors) ~= "boolean" then
+    Settings.AbilityEspShowSurvivors = true
+end
+if type(Settings.AbilityEspShowKillers) ~= "boolean" then
+    Settings.AbilityEspShowKillers = true
+end
+if type(Settings.AbilityEspCooldownOnly) ~= "boolean" then
+    Settings.AbilityEspCooldownOnly = true
+end
+if type(Settings.AbilityEspShowTimer) ~= "boolean" then
+    Settings.AbilityEspShowTimer = true
+end
+if type(Settings.AbilityEspShowName) ~= "boolean" then
+    Settings.AbilityEspShowName = true
+end
+if type(Settings.AbilityEspHideSelf) ~= "boolean" then
+    Settings.AbilityEspHideSelf = true
+end
+Settings.AbilityEspIconSize = if (tonumber(Settings.AbilityEspIconSize) or 56) > 120
+    then 56
+    else math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 56), 24, 120)
+Settings.AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 4.0) * 10) / 10, -1, 10)
+Settings.AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300)
+Settings.AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 6, 32)
+Settings.AbilityEspTimerColor = gwHud.sanitizeColor(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
+Settings.AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 6, 28)
+Settings.AbilityEspNameColor = gwHud.sanitizeColor(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
+Settings.AbilityEspShadeOpacity = nil
 Settings.GuestReverseChargeHudPos = nil
 Settings.GuestReverseChargeEnabled = nil
 Settings.GuestReverseChargeUseMB4 = nil
@@ -816,7 +977,28 @@ local function buildConfigSnapshot()
         GuestReverseChargeTurnSpeed = math.clamp(math.round(tonumber(Settings.GuestReverseChargeTurnSpeed) or 80), 1, 100),
         GuestReverseChargeFlipDelay = math.clamp(math.round((tonumber(Settings.GuestReverseChargeFlipDelay) or 0.05) * 100) / 100, 0, 0.35),
         StunImmunityHudEnabled = Settings.StunImmunityHudEnabled == true,
+        StunImmunityShowInLobby = Settings.StunImmunityShowInLobby == true,
+        StunImmunityHideWhenKiller = Settings.StunImmunityHideWhenKiller == true,
+        StunImmunityHudScale = math.clamp(math.round(tonumber(Settings.StunImmunityHudScale) or 87), 50, 150),
         StunImmunityHudPos = gwHud.sanitizePos(Settings.StunImmunityHudPos),
+        BloxyColaWarningEnabled = Settings.BloxyColaWarningEnabled == true,
+        BloxyColaWarningScale = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 82), 40, 150),
+        BloxyColaHeightOffset = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or 4.6) * 10) / 10, -1, 10),
+        BloxyColaMaxDistance = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 127), 25, 300),
+        AbilityEspEnabled = Settings.AbilityEspEnabled == true,
+        AbilityEspShowSurvivors = Settings.AbilityEspShowSurvivors == true,
+        AbilityEspShowKillers = Settings.AbilityEspShowKillers == true,
+        AbilityEspCooldownOnly = Settings.AbilityEspCooldownOnly == true,
+        AbilityEspShowTimer = Settings.AbilityEspShowTimer == true,
+        AbilityEspShowName = Settings.AbilityEspShowName == true,
+        AbilityEspHideSelf = Settings.AbilityEspHideSelf == true,
+        AbilityEspIconSize = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 56), 24, 120),
+        AbilityEspHeightOffset = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 4.0) * 10) / 10, -1, 10),
+        AbilityEspMaxDistance = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300),
+        AbilityEspTimerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 18), 6, 32),
+        AbilityEspTimerColor = gwHud.sanitizeColor(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 }),
+        AbilityEspNameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 16), 6, 28),
+        AbilityEspNameColor = gwHud.sanitizeColor(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 }),
         LegacyTwoTime = Settings.LegacyTwoTime == true,
         GUIKeybind = Settings.GUIKeybind,
     }
@@ -1264,6 +1446,7 @@ end
 local Tabs = {
     Killers = Window:AddTab("Killers", "swords"),
     Survivors = Window:AddTab("Survivors", "shield"),
+    Visuals = Window:AddTab("Visuals", "eye"),
     Skins = Window:AddTab("Skins", "user"),
     Recommendations = Window:AddTab("Recommendations", "star"),
     Config = Window:AddTab("Config", "settings"),
@@ -2723,8 +2906,77 @@ end)()
     })
 end)()
 
+-- Visuals Tab: Left = Survivor Warnings + Stun Immunity HUD, Right = Ability Cooldown ESP
 ;(function()
-    local StunImmunityGroup = Tabs.Survivors:AddRightGroupbox("Killer Stun Immunity HUD", "clock")
+    local WarningGroup = Tabs.Visuals:AddLeftGroupbox("Survivor Warnings", "alert-triangle")
+
+    WarningGroup:AddToggle("BloxyColaWarningToggle", {
+        Text = "Bloxy Cola Overhead Warning",
+        Tooltip = "Shows a warning above a survivor's head whenever they drink a Bloxy Cola item or Noob uses their Bloxy Cola ability.",
+        Default = Settings.BloxyColaWarningEnabled ~= false,
+        Callback = function(value)
+            Settings.BloxyColaWarningEnabled = value == true
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    WarningGroup:AddSlider("BloxyColaWarningScaleSlider", {
+        Text = "Warning Size",
+        Tooltip = "Resizes the Bloxy Cola overhead warning (lower = smaller, 100% = default). Still shrinks cleanly at long range.",
+        Default = math.clamp(math.round(tonumber(Settings.BloxyColaWarningScale) or 100), 40, 150),
+        Min = 40,
+        Max = 150,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.BloxyColaWarningScale = math.clamp(math.round(value), 40, 150)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    WarningGroup:AddSlider("BloxyColaHeightSlider", {
+        Text = "Warning Height",
+        Tooltip = "Moves the Bloxy Cola warning up or down above the survivor's head (increase to clear other ESP).",
+        Default = math.clamp(math.round((tonumber(Settings.BloxyColaHeightOffset) or 3.0) * 10) / 10, -1, 10),
+        Min = -1,
+        Max = 10,
+        Rounding = 1,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.BloxyColaHeightOffset = math.clamp(math.round(value * 10) / 10, -1, 10)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    WarningGroup:AddSlider("BloxyColaMaxDistanceSlider", {
+        Text = "Max Warning Distance",
+        Tooltip = "Hides the Bloxy Cola overhead warning when you are farther than this many studs away.",
+        Default = math.clamp(math.round(tonumber(Settings.BloxyColaMaxDistance) or 150), 25, 300),
+        Min = 25,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.BloxyColaMaxDistance = math.clamp(math.round(value), 25, 300)
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+end)()
+
+;(function()
+    local StunImmunityGroup = Tabs.Visuals:AddLeftGroupbox("Killer Stun Immunity HUD", "clock")
 
     StunImmunityGroup:AddToggle("StunImmunityHudToggle", {
         Text = "Show Stun Immunity Popup",
@@ -2734,6 +2986,49 @@ end)()
             Settings.StunImmunityHudEnabled = value == true
             if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.update) == "function" then
                 ToolkitState.stunImmunityHud.update()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StunImmunityGroup:AddToggle("StunImmunityLobbyToggle", {
+        Text = "Show in Lobby",
+        Tooltip = "ON: keeps tracking/showing stun immunity while you are in the Lobby / Spectating. OFF: only shows during a match.",
+        Default = Settings.StunImmunityShowInLobby == true,
+        Callback = function(value)
+            Settings.StunImmunityShowInLobby = value == true
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.update) == "function" then
+                ToolkitState.stunImmunityHud.update()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StunImmunityGroup:AddToggle("StunImmunityHideKillerToggle", {
+        Text = "Hide When Killer",
+        Tooltip = "Hides the Stun Immunity popup when you are playing as the Killer.",
+        Default = Settings.StunImmunityHideWhenKiller == true,
+        Callback = function(value)
+            Settings.StunImmunityHideWhenKiller = value == true
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.update) == "function" then
+                ToolkitState.stunImmunityHud.update()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    StunImmunityGroup:AddSlider("StunImmunityScaleSlider", {
+        Text = "Popup Size",
+        Tooltip = "Resizes the on-screen Stun Immunity popup (50% = compact, 100% = default, 150% = large).",
+        Default = math.clamp(math.round(tonumber(Settings.StunImmunityHudScale) or 100), 50, 150),
+        Min = 50,
+        Max = 150,
+        Rounding = 0,
+        Suffix = "%",
+        Callback = function(value)
+            Settings.StunImmunityHudScale = math.clamp(math.round(value), 50, 150)
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.applyScale) == "function" then
+                ToolkitState.stunImmunityHud.applyScale()
             end
             saveSettingsToDisk(false)
         end,
@@ -2760,6 +3055,210 @@ end)()
             end
             saveSettingsToDisk(false)
             notify("Stun Immunity HUD", "Popup position reset to top-center.", 1.8)
+        end,
+    })
+end)()
+
+;(function()
+    local AbilityEspGroup = Tabs.Visuals:AddRightGroupbox("Ability Cooldown ESP", "eye")
+
+    AbilityEspGroup:AddToggle("AbilityEspEnabledToggle", {
+        Text = "Enable Ability ESP",
+        Tooltip = "Shows survivor and killer ability icons and live cooldown timers above their heads.",
+        Default = Settings.AbilityEspEnabled ~= false,
+        Callback = function(value)
+            Settings.AbilityEspEnabled = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspShowSurvivorsToggle", {
+        Text = "Show Survivors",
+        Tooltip = "Tracks and displays ability cooldowns above all playable Survivors.",
+        Default = Settings.AbilityEspShowSurvivors ~= false,
+        Callback = function(value)
+            Settings.AbilityEspShowSurvivors = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspShowKillersToggle", {
+        Text = "Show Killers",
+        Tooltip = "Tracks and displays ability cooldowns above all playable Killers.",
+        Default = Settings.AbilityEspShowKillers ~= false,
+        Callback = function(value)
+            Settings.AbilityEspShowKillers = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspCooldownOnlyToggle", {
+        Text = "Cooldowns Only",
+        Tooltip = "ON: only shows abilities currently on cooldown. OFF: also shows ready abilities.",
+        Default = Settings.AbilityEspCooldownOnly ~= false,
+        Callback = function(value)
+            Settings.AbilityEspCooldownOnly = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspShowTimerToggle", {
+        Text = "Show Cooldown Timer",
+        Tooltip = "Displays remaining cooldown seconds over each ability icon.",
+        Default = Settings.AbilityEspShowTimer ~= false,
+        Callback = function(value)
+            Settings.AbilityEspShowTimer = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspShowNameToggle", {
+        Text = "Show Ability Name",
+        Tooltip = "Displays the ability name at the top of each icon.",
+        Default = Settings.AbilityEspShowName ~= false,
+        Callback = function(value)
+            Settings.AbilityEspShowName = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddToggle("AbilityEspHideSelfToggle", {
+        Text = "Hide Self",
+        Tooltip = "Hides Ability ESP above your own character.",
+        Default = Settings.AbilityEspHideSelf ~= false,
+        Callback = function(value)
+            Settings.AbilityEspHideSelf = value == true
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspIconSizeSlider", {
+        Text = "Icon Size",
+        Tooltip = "Sets the screen pixel size of each ability icon (stably clamped from close range out to 100+ studs).",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 52), 24, 120),
+        Min = 24,
+        Max = 120,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.AbilityEspIconSize = math.clamp(math.round(value), 24, 120)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspHeightSlider", {
+        Text = "Height Offset",
+        Tooltip = "Moves the Ability ESP row up or down above players.",
+        Default = math.clamp(math.round((tonumber(Settings.AbilityEspHeightOffset) or 3.8) * 10) / 10, -1, 10),
+        Min = -1,
+        Max = 10,
+        Rounding = 1,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.AbilityEspHeightOffset = math.clamp(math.round(value * 10) / 10, -1, 10)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspMaxDistSlider", {
+        Text = "Max Distance",
+        Tooltip = "Hides Ability ESP when you are farther than this many studs away.",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300),
+        Min = 25,
+        Max = 300,
+        Rounding = 0,
+        Suffix = " studs",
+        Callback = function(value)
+            Settings.AbilityEspMaxDistance = math.clamp(math.round(value), 25, 300)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspTimerSizeSlider", {
+        Text = "Timer Text Size",
+        Tooltip = "Sets the font size of the cooldown timer text at the bottom of each ability icon.",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32),
+        Min = 6,
+        Max = 32,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.AbilityEspTimerSize = math.clamp(math.round(value), 6, 32)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddLabel("Timer Text Color"):AddColorPicker("AbilityEspTimerColor", {
+        Default = gwHud.colorToColor3(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 }),
+        Title = "Timer Text Color",
+        Callback = function(value)
+            Settings.AbilityEspTimerColor = gwHud.sanitizeColor(value, { R = 255, G = 224, B = 90 })
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddSlider("AbilityEspNameSizeSlider", {
+        Text = "Ability Name Size",
+        Tooltip = "Sets the font size of the ability name at the top of each icon.",
+        Default = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28),
+        Min = 6,
+        Max = 28,
+        Rounding = 0,
+        Suffix = " px",
+        Callback = function(value)
+            Settings.AbilityEspNameSize = math.clamp(math.round(value), 6, 28)
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
+        end,
+    })
+
+    AbilityEspGroup:AddLabel("Ability Name Color"):AddColorPicker("AbilityEspNameColor", {
+        Default = gwHud.colorToColor3(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 }),
+        Title = "Ability Name Color",
+        Callback = function(value)
+            Settings.AbilityEspNameColor = gwHud.sanitizeColor(value, { R = 115, G = 235, B = 255 })
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
+            saveSettingsToDisk(false)
         end,
     })
 end)()
@@ -2800,7 +3299,12 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             .. "• Bump / Phase Range: 10 studs\n"
             .. "• Subtle Knockback Reduction: ON (0% Kept)\n"
             .. "• Teleport to Veeronica: OFF\n"
-            .. "• Turn Speed: 86",
+            .. "• Turn Speed: 86\n\n"
+            .. "Visuals (Ability ESP / Cola / Stun HUD):\n"
+            .. "• Stun Immunity Popup Size: 87%\n"
+            .. "• Bloxy Cola Warning: Size 82%, Height 4.6 studs, Max Dist 127 studs\n"
+            .. "• Ability Cooldown ESP: Icon 56 px, Height 4.0 studs, Max Dist 180 studs\n"
+            .. "• Ability ESP Text: Name 16 px, Timer 18 px (Survivors + Killers ON)",
         true
     )
 
@@ -2897,6 +3401,26 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
             Settings.NoliParryProfiles.Guest.AntiKnockback = true
             Settings.NoliParryProfiles.Guest.KnockbackKeep = 50
             Settings.NoliParryProfiles.Guest.TimingRevision = 2
+            Settings.StunImmunityHudEnabled = true
+            Settings.StunImmunityShowInLobby = false
+            Settings.StunImmunityHideWhenKiller = false
+            Settings.StunImmunityHudScale = 87
+            Settings.BloxyColaWarningEnabled = true
+            Settings.BloxyColaWarningScale = 82
+            Settings.BloxyColaHeightOffset = 4.6
+            Settings.BloxyColaMaxDistance = 127
+            Settings.AbilityEspEnabled = true
+            Settings.AbilityEspShowSurvivors = true
+            Settings.AbilityEspShowKillers = true
+            Settings.AbilityEspCooldownOnly = true
+            Settings.AbilityEspShowTimer = true
+            Settings.AbilityEspShowName = true
+            Settings.AbilityEspHideSelf = true
+            Settings.AbilityEspIconSize = 56
+            Settings.AbilityEspHeightOffset = 4.0
+            Settings.AbilityEspMaxDistance = 180
+            Settings.AbilityEspTimerSize = 18
+            Settings.AbilityEspNameSize = 16
 
             runElevated(function()
                 if Options.KillerAutoParryRangeSlider then
@@ -2908,7 +3432,43 @@ SkinsGroup:AddToggle("LegacyTwoTimeToggle", {
                 if Options.GuestReverseChargeFlipDelay then
                     Options.GuestReverseChargeFlipDelay:SetValue(0.05)
                 end
+                if Options.StunImmunityScaleSlider then
+                    Options.StunImmunityScaleSlider:SetValue(87)
+                end
+                if Options.BloxyColaWarningScaleSlider then
+                    Options.BloxyColaWarningScaleSlider:SetValue(82)
+                end
+                if Options.BloxyColaHeightSlider then
+                    Options.BloxyColaHeightSlider:SetValue(4.6)
+                end
+                if Options.BloxyColaMaxDistanceSlider then
+                    Options.BloxyColaMaxDistanceSlider:SetValue(127)
+                end
+                if Options.AbilityEspIconSizeSlider then
+                    Options.AbilityEspIconSizeSlider:SetValue(56)
+                end
+                if Options.AbilityEspHeightSlider then
+                    Options.AbilityEspHeightSlider:SetValue(4.0)
+                end
+                if Options.AbilityEspMaxDistSlider then
+                    Options.AbilityEspMaxDistSlider:SetValue(180)
+                end
+                if Options.AbilityEspTimerSizeSlider then
+                    Options.AbilityEspTimerSizeSlider:SetValue(18)
+                end
+                if Options.AbilityEspNameSizeSlider then
+                    Options.AbilityEspNameSizeSlider:SetValue(16)
+                end
             end)
+            if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.applyScale) == "function" then
+                ToolkitState.stunImmunityHud.applyScale()
+            end
+            if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.updateAll) == "function" then
+                ToolkitState.colaWarning.updateAll()
+            end
+            if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.updateAll) == "function" then
+                ToolkitState.abilityEsp.updateAll()
+            end
         syncGWEditorControls()
         syncSurvivorEditorControls()
         if noliParry.syncEditorControls then
@@ -9523,7 +10083,11 @@ end)()
     end
 
     local parent = getStunHudParent()
-    local screenGui, card, stroke, iconDot, titleLabel, subLabel, fillBar
+    local screenGui, card, uiScale, stroke, iconDot, titleLabel, subLabel, fillBar
+    local function getDefaultPosForScale()
+        local sc = math.clamp((tonumber(Settings.StunImmunityHudScale) or 100) / 100, 0.5, 1.5)
+        return UDim2.new(0.5, -math.round(135 * sc), 0, 14)
+    end
     if parent then
         screenGui = Instance.new("ScreenGui")
         screenGui.Name = "__ForsakenToolkitStunHud"
@@ -9538,13 +10102,17 @@ end)()
         card.Size = UDim2.fromOffset(270, 44)
         card.Position = if saved
             then UDim2.new(saved.XScale, saved.XOffset, saved.YScale, saved.YOffset)
-            else DEFAULT_STUN_POS
+            else getDefaultPosForScale()
         card.BackgroundColor3 = Color3.fromRGB(19, 22, 28)
         card.BackgroundTransparency = 0.1
         card.BorderSizePixel = 0
         card.Active = true
         card.Visible = false
         card.Parent = screenGui
+
+        uiScale = Instance.new("UIScale")
+        uiScale.Scale = math.clamp((tonumber(Settings.StunImmunityHudScale) or 100) / 100, 0.5, 1.5)
+        uiScale.Parent = card
 
         local corner = Instance.new("UICorner")
         corner.CornerRadius = UDim.new(0, 9)
@@ -9775,9 +10343,23 @@ end)()
             end
         end
 
-        if not enabled and not previewActive then
-            card.Visible = false
-            return
+        if not previewActive then
+            local myCh = LocalPlayer.Character
+            local isMyKiller = myCh ~= nil and myCh.Parent == KillersFolder
+            if Settings.StunImmunityHideWhenKiller == true and isMyKiller then
+                card.Visible = false
+                return
+            end
+            local inMatchChar = myCh ~= nil and (myCh.Parent == SurvivorsFolder or myCh.Parent == KillersFolder)
+            local isInLobby = LocalPlayer:GetAttribute("MatchState") ~= "Playing" and not inMatchChar
+            if isInLobby and Settings.StunImmunityShowInLobby ~= true then
+                card.Visible = false
+                return
+            end
+            if not enabled then
+                card.Visible = false
+                return
+            end
         end
 
         if killer and tracker.WasStunned then
@@ -9835,13 +10417,23 @@ end)()
 
     ToolkitState.stunImmunityHud = {
         update = updatePopup,
+        applyScale = function()
+            local sc = math.clamp((tonumber(Settings.StunImmunityHudScale) or 100) / 100, 0.5, 1.5)
+            if uiScale then
+                uiScale.Scale = sc
+            end
+            if card and Settings.StunImmunityHudPos == nil then
+                card.Position = getDefaultPosForScale()
+            end
+            updatePopup()
+        end,
         setPreview = function(val)
             previewActive = val == true
             updatePopup()
         end,
         resetPos = function()
             if card then
-                card.Position = DEFAULT_STUN_POS
+                card.Position = getDefaultPosForScale()
             end
         end,
         destroy = function()
@@ -9851,8 +10443,2481 @@ end)()
                 end)
                 screenGui = nil
                 card = nil
+                uiScale = nil
             end
             cleanupStunHudByName("__ForsakenToolkitStunHud")
+        end,
+    }
+end)()
+
+-- Bloxy Cola Overhead Warning (detects BloxyCola item & Noob's BloxyCola ability)
+;(function()
+    local ITEM_COLA_ANIM_IDS = {
+        ["102123566838185"] = true, -- BloxyCola Activated
+        ["80985800957964"] = true,  -- BloxyCola Activated2
+    }
+    local ITEM_COLA_SOUND_IDS = {
+        ["118885902688670"] = true, -- BloxyCola Drinking
+    }
+    local EXCLUDED_DRINK_TOOLS = {
+        FakeBloxyCola = true,
+        DecoyDrink = true,
+        Epicsauce = true,
+        WitchesBrew = true,
+        Bloxiade = true,
+        StarbloxLatte = true,
+        GigantoPotion = true,
+        AmazingShrinkingElixir = true,
+        Slateskin = true,
+    }
+    local NOOB_COLA_ANIM_IDS = {
+        ["124033675853489"] = true, -- Noob base Drinking1
+        ["113001790502202"] = true, -- MinigameNoob Drinking1
+        ["93922799477446"] = true,  -- NewYearsNoob Drinking1
+    }
+    local NOOB_COLA_SOUND_IDS = {
+        ["84344207851772"] = true,  -- Noob BloxyColaWindup
+        ["88464995038897"] = true,  -- Noob BloxyColaWindup
+        ["82878515473340"] = true,  -- Noob BloxyColaWindup
+        ["103618446742514"] = true, -- Noob skin BloxyColaWindup
+    }
+
+    local function getWarningParent()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        if okHui and hui then
+            return hui
+        end
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        if okCore and coreGui then
+            return coreGui
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local function cleanupColaWarnings()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, container in ipairs({ if okHui then hui else nil, if okCore then coreGui else nil, playerGui }) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.Name == "__ForsakenToolkitColaWarnings" then
+                        pcall(function()
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    cleanupColaWarnings()
+
+    local warnFolder = Instance.new("Folder")
+    warnFolder.Name = "__ForsakenToolkitColaWarnings"
+    local warnParent = getWarningParent()
+    if warnParent then
+        warnFolder.Parent = warnParent
+    end
+
+    local activeColas = {} -- [survModel] = { Mode = "item"|"noob", StartedAt, DrinkUntil, SpeedUntil, LastHealth, Billboard, Frame, Stroke, Label }
+
+    local function removeBillboard(surv)
+        local entry = activeColas[surv]
+        if entry then
+            if entry.Billboard then
+                pcall(function()
+                    entry.Billboard:Destroy()
+                end)
+            end
+            activeColas[surv] = nil
+        end
+    end
+
+    local function ensureBillboard(surv)
+        local head = surv:FindFirstChild("Head") or surv:FindFirstChild("HumanoidRootPart")
+        if not head or not head:IsA("BasePart") then
+            return nil
+        end
+        local entry = activeColas[surv]
+        if not entry then
+            return nil
+        end
+        if entry.Billboard and entry.Billboard.Parent == warnFolder and entry.Billboard.Adornee == head then
+            return entry
+        end
+        if entry.Billboard then
+            pcall(function()
+                entry.Billboard:Destroy()
+            end)
+        end
+
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "ColaWarn_" .. surv.Name
+        bb.Adornee = head
+        bb.Size = UDim2.fromOffset(158, 26)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, 3.0, 0)
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = math.clamp(tonumber(Settings.BloxyColaMaxDistance) or 150, 25, 300)
+        bb.ResetOnSpawn = false
+
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.fromScale(1, 1)
+        frame.BackgroundColor3 = Color3.fromRGB(22, 20, 16)
+        frame.BackgroundTransparency = 0.12
+        frame.BorderSizePixel = 0
+        frame.Parent = bb
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 7)
+        corner.Parent = frame
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Thickness = 1.6
+        stroke.Color = Color3.fromRGB(255, 198, 48)
+        stroke.Parent = frame
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, -10, 1, 0)
+        label.Position = UDim2.new(0, 5, 0, 0)
+        label.BackgroundTransparency = 1
+        label.Font = Enum.Font.GothamBold
+        label.TextScaled = true
+        label.TextSize = 12
+        label.TextColor3 = Color3.fromRGB(255, 224, 120)
+        label.Text = "BLOXY COLA!"
+        label.Parent = frame
+
+        local textConstraint = Instance.new("UITextSizeConstraint")
+        textConstraint.MinTextSize = 6
+        textConstraint.MaxTextSize = 12
+        textConstraint.Parent = label
+
+        bb.Parent = warnFolder
+        entry.Billboard = bb
+        entry.Corner = corner
+        entry.Stroke = stroke
+        entry.Label = label
+        entry.TextConstraint = textConstraint
+        return entry
+    end
+
+    local function applyBillboardSizing(surv, entry)
+        local bb = entry and entry.Billboard
+        if not bb then
+            return true
+        end
+        local head = bb.Adornee
+        if not head or not head:IsA("BasePart") then
+            return false
+        end
+
+        local maxDist = math.clamp(tonumber(Settings.BloxyColaMaxDistance) or 150, 25, 300)
+        bb.MaxDistance = maxDist
+
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
+        local cam = workspace.CurrentCamera
+        local camPos = if cam then cam.CFrame.Position else nil
+        local checkPos = if myRoot and myRoot:IsA("BasePart") then myRoot.Position else camPos
+        local checkDist = if checkPos then (checkPos - head.Position).Magnitude else 0
+        if checkDist > maxDist then
+            bb.Enabled = false
+            return false
+        end
+        bb.Enabled = true
+
+        -- Scale down past 32 studs so the billboard shrinks at long range instead of expanding over distant survivors
+        local viewDist = if camPos then (camPos - head.Position).Magnitude else checkDist
+        local sizeFactor = math.clamp((tonumber(Settings.BloxyColaWarningScale) or 100) / 100, 0.4, 1.5)
+        local baseW = 158 * sizeFactor
+        local baseH = 26 * sizeFactor
+        local distScale = math.clamp(32 / math.max(viewDist, 1), 0.46, 1.0)
+        local myPxW = math.max(1, math.round(baseW * distScale))
+        local myPxH = math.max(1, math.round(baseH * distScale))
+
+        bb.Size = UDim2.fromOffset(myPxW, myPxH)
+
+        local headOffsetY = math.clamp(tonumber(Settings.BloxyColaHeightOffset) or 3.0, -1, 10)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, headOffsetY, 0)
+        if entry.Corner then
+            entry.Corner.CornerRadius = UDim.new(0, math.max(3, math.round(7 * sizeFactor)))
+        end
+        if entry.Stroke then
+            entry.Stroke.Thickness = math.clamp(1.6 * sizeFactor, 0.9, 2.2)
+        end
+        if entry.TextConstraint then
+            entry.TextConstraint.MaxTextSize = math.max(7, math.round(12 * sizeFactor))
+        end
+        return true
+    end
+
+    local function isNoobModel(surv)
+        if not surv then
+            return false
+        end
+        if surv.Name == "Noob" then
+            return true
+        end
+        local actor = getActorForCharacter(surv)
+        return type(actor) == "table" and actor.ActorName == "Noob"
+    end
+
+    local function isHoldingBloxyColaTool(surv)
+        for _, child in ipairs(surv:GetChildren()) do
+            if child:IsA("Tool") and child.Name == "BloxyCola" then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function isHoldingExcludedDrink(surv)
+        if isHoldingBloxyColaTool(surv) then
+            return false
+        end
+        for _, child in ipairs(surv:GetChildren()) do
+            -- Must check IsA("Tool") because Noob's character model always has a body Part named "Slateskin"
+            if child:IsA("Tool") and EXCLUDED_DRINK_TOOLS[child.Name] then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function matchesNoobColaAnim(surv, track)
+        if not isNoobModel(surv) or not track or not track.IsPlaying then
+            return false
+        end
+        local anim = track.Animation
+        local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+        if animId and NOOB_COLA_ANIM_IDS[animId] then
+            return true
+        end
+        local tName = (anim and anim.Name ~= "" and anim.Name) or track.Name
+        if tName == "Drinking1" then
+            return true
+        end
+        local actor = getActorForCharacter(surv)
+        local d1 = actor and actor.Config and actor.Config.Animations and actor.Config.Animations.Drinking1
+        if type(d1) == "string" and animId and normalizeAssetId(d1) == animId then
+            return true
+        end
+        return false
+    end
+
+    local function matchesItemColaAnim(surv, track)
+        if not track or not track.IsPlaying then
+            return false
+        end
+        local anim = track.Animation
+        local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+        if not animId or not ITEM_COLA_ANIM_IDS[animId] then
+            return false
+        end
+        if isHoldingExcludedDrink(surv) then
+            return false
+        end
+        -- Trigger if holding BloxyCola directly OR if no excluded drink tool exists on the rig
+        return true
+    end
+
+    local function matchesNoobColaSound(surv, sound, soundId)
+        if not isNoobModel(surv) or not sound or not sound.IsPlaying then
+            return false
+        end
+        if soundId and NOOB_COLA_SOUND_IDS[soundId] then
+            return true
+        end
+        if sound.Name == "BloxyColaWindup" then
+            return true
+        end
+        local actor = getActorForCharacter(surv)
+        local w = actor and actor.Config and actor.Config.Sounds and actor.Config.Sounds.BloxyColaWindup
+        if type(w) == "string" and soundId and normalizeAssetId(w) == soundId then
+            return true
+        elseif type(w) == "table" and soundId then
+            for _, v in pairs(w) do
+                if type(v) == "string" and normalizeAssetId(v) == soundId then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function matchesItemColaSound(surv, sound, soundId)
+        if not sound or not sound.IsPlaying or not soundId or not ITEM_COLA_SOUND_IDS[soundId] then
+            return false
+        end
+        if isHoldingExcludedDrink(surv) then
+            return false
+        end
+        return true
+    end
+
+    local function triggerColaWarning(surv, mode, timeOffset)
+        if not surv or surv.Parent ~= SurvivorsFolder or surv == LocalPlayer.Character then
+            return
+        end
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then
+            return
+        end
+        local now = os.clock()
+        local offset = math.clamp(tonumber(timeOffset) or 0, 0, 3.5)
+        local drinkDur = if mode == "noob" then 2.45 else 4.0
+        local speedDur = 10.0
+
+        local existing = activeColas[surv]
+        if existing and existing.Mode == mode and (now - existing.StartedAt) < 2.0 then
+            return
+        end
+
+        activeColas[surv] = {
+            Mode = mode,
+            StartedAt = now - offset,
+            DrinkUntil = (now - offset) + drinkDur,
+            SpeedUntil = (now - offset) + drinkDur + speedDur,
+            LastHealth = hum.Health,
+            Billboard = existing and existing.Billboard or nil,
+            Corner = existing and existing.Corner or nil,
+            Stroke = existing and existing.Stroke or nil,
+            Label = existing and existing.Label or nil,
+            TextConstraint = existing and existing.TextConstraint or nil,
+        }
+        local bbEntry = ensureBillboard(surv)
+        if bbEntry then
+            applyBillboardSizing(surv, bbEntry)
+        end
+    end
+
+    local function isSurvivorActivelyDrinking(surv, mode)
+        if mode == "item" and isHoldingBloxyColaTool(surv) then
+            return true
+        end
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                if mode == "noob" and matchesNoobColaAnim(surv, tr) then
+                    return true
+                elseif mode == "item" and matchesItemColaAnim(surv, tr) then
+                    return true
+                end
+            end
+        end
+        for _, desc in ipairs(surv:GetDescendants()) do
+            if desc:IsA("Sound") and desc.IsPlaying then
+                local sid = normalizeAssetId(desc.SoundId)
+                if mode == "noob" and matchesNoobColaSound(surv, desc, sid) then
+                    return true
+                elseif mode == "item" and matchesItemColaSound(surv, desc, sid) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function wireColaSound(sound)
+        if not sound or not sound:IsA("Sound") or sound:GetAttribute("__FT_ColaSoundGen") == executionGeneration then
+            return
+        end
+        sound:SetAttribute("__FT_ColaSoundGen", executionGeneration)
+
+        local function onSound()
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded or Settings.BloxyColaWarningEnabled == false then
+                return
+            end
+            if not sound.IsPlaying or sound.TimePosition > 3.5 then
+                return
+            end
+            local surv = findParentSurvivorModel(sound)
+            if not surv or surv == LocalPlayer.Character then
+                return
+            end
+            local sid = normalizeAssetId(sound.SoundId)
+            if matchesNoobColaSound(surv, sound, sid) then
+                triggerColaWarning(surv, "noob", sound.TimePosition)
+            elseif matchesItemColaSound(surv, sound, sid) then
+                triggerColaWarning(surv, "item", sound.TimePosition)
+            end
+        end
+
+        ToolkitState.connect(sound.Played, onSound)
+        ToolkitState.connect(sound:GetPropertyChangedSignal("IsPlaying"), onSound)
+        if sound.IsPlaying then
+            onSound()
+        end
+    end
+
+    local function wireColaAnimator(surv, animator)
+        if not surv or not animator or not animator:IsA("Animator") then
+            return
+        end
+        if animator:GetAttribute("__FT_ColaAnimGen") == executionGeneration then
+            return
+        end
+        animator:SetAttribute("__FT_ColaAnimGen", executionGeneration)
+
+        local function onTrack(track)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded or Settings.BloxyColaWarningEnabled == false then
+                return
+            end
+            if surv == LocalPlayer.Character then
+                return
+            end
+            if matchesNoobColaAnim(surv, track) then
+                triggerColaWarning(surv, "noob", track.TimePosition)
+            elseif matchesItemColaAnim(surv, track) then
+                triggerColaWarning(surv, "item", track.TimePosition)
+            end
+        end
+
+        ToolkitState.connect(animator.AnimationPlayed, onTrack)
+        for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+            onTrack(tr)
+        end
+    end
+
+    local function hookSurvivorForCola(surv)
+        if not surv or surv == LocalPlayer.Character then
+            return
+        end
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            wireColaAnimator(surv, animator)
+        end
+        for _, desc in ipairs(surv:GetDescendants()) do
+            if desc:IsA("Sound") then
+                wireColaSound(desc)
+            end
+        end
+    end
+
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        hookSurvivorForCola(surv)
+    end
+    ToolkitState.connect(SurvivorsFolder.ChildAdded, function(child)
+        hookSurvivorForCola(child)
+    end)
+    ToolkitState.connect(SurvivorsFolder.ChildRemoved, function(child)
+        removeBillboard(child)
+    end)
+    ToolkitState.connect(SurvivorsFolder.DescendantAdded, function(desc)
+        if desc:IsA("Animator") then
+            local surv = findParentSurvivorModel(desc)
+            if surv then
+                wireColaAnimator(surv, desc)
+            end
+        elseif desc:IsA("Sound") then
+            wireColaSound(desc)
+        end
+    end)
+
+    local function updateAllColas()
+        local enabled = Settings.BloxyColaWarningEnabled ~= false
+        if not enabled then
+            for surv in pairs(activeColas) do
+                removeBillboard(surv)
+            end
+            return
+        end
+
+        local now = os.clock()
+        for surv, entry in pairs(activeColas) do
+            if not surv or surv.Parent ~= SurvivorsFolder or surv == LocalPlayer.Character then
+                removeBillboard(surv)
+            else
+                local hum = surv:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health <= 0 then
+                    removeBillboard(surv)
+                elseif entry.Mode == "item" and hum.Health < entry.LastHealth and now < (entry.DrinkUntil - 0.15) then
+                    -- Taking damage cancels Bloxy Cola item drinking before the Speed buff applies (Noob's ability does not cancel on hit)
+                    removeBillboard(surv)
+                else
+                    entry.LastHealth = math.max(entry.LastHealth, hum.Health)
+                    if now < entry.DrinkUntil then
+                        -- Only the BloxyCola item can be cancelled mid-drink (NoItems or unequip/stop); Noob's ability finishes unless Noob dies
+                        local interrupted = entry.Mode == "item"
+                            and (surv:GetAttribute("NoItems") == true
+                                or ((now - entry.StartedAt) >= 0.35 and (entry.DrinkUntil - now) > 0.6 and not isSurvivorActivelyDrinking(surv, entry.Mode)))
+                        if interrupted then
+                            removeBillboard(surv)
+                        else
+                            local bbEntry = ensureBillboard(surv)
+                            if bbEntry and bbEntry.Label and bbEntry.Stroke then
+                                if applyBillboardSizing(surv, bbEntry) then
+                                    local remDrink = math.max(0, entry.DrinkUntil - now)
+                                    local prefix = if entry.Mode == "noob" then "NOOB COLA" else "BLOXY COLA"
+                                    bbEntry.Stroke.Color = Color3.fromRGB(255, 198, 48)
+                                    bbEntry.Label.TextColor3 = Color3.fromRGB(255, 226, 120)
+                                    bbEntry.Label.Text = string.format("%s! %.1fs", prefix, remDrink)
+                                end
+                            end
+                        end
+                    elseif now < entry.SpeedUntil then
+                        local bbEntry = ensureBillboard(surv)
+                        if bbEntry and bbEntry.Label and bbEntry.Stroke then
+                            if applyBillboardSizing(surv, bbEntry) then
+                                local remSpeed = math.max(0, entry.SpeedUntil - now)
+                                bbEntry.Stroke.Color = Color3.fromRGB(85, 230, 140)
+                                bbEntry.Label.TextColor3 = Color3.fromRGB(210, 255, 228)
+                                bbEntry.Label.Text = string.format("COLA SPEED %.1fs", remSpeed)
+                            end
+                        end
+                    else
+                        removeBillboard(surv)
+                    end
+                end
+            end
+        end
+    end
+
+    local lastScan = 0
+    ToolkitState.connect(RunService.RenderStepped, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        local now = os.clock()
+        if Settings.BloxyColaWarningEnabled ~= false and (now - lastScan) >= 0.25 then
+            lastScan = now
+            for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+                if surv ~= LocalPlayer.Character then
+                    local hum = surv:FindFirstChildOfClass("Humanoid")
+                    local animator = hum and hum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        wireColaAnimator(surv, animator)
+                        if not activeColas[surv] then
+                            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                                if matchesNoobColaAnim(surv, tr) then
+                                    triggerColaWarning(surv, "noob", tr.TimePosition)
+                                    break
+                                elseif matchesItemColaAnim(surv, tr) then
+                                    triggerColaWarning(surv, "item", tr.TimePosition)
+                                    break
+                                end
+                            end
+                        end
+                    end
+                    for _, desc in ipairs(surv:GetDescendants()) do
+                        if desc:IsA("Sound") then
+                            wireColaSound(desc)
+                            if not activeColas[surv] and desc.IsPlaying and desc.TimePosition <= 3.5 then
+                                local sid = normalizeAssetId(desc.SoundId)
+                                if matchesNoobColaSound(surv, desc, sid) then
+                                    triggerColaWarning(surv, "noob", desc.TimePosition)
+                                    break
+                                elseif matchesItemColaSound(surv, desc, sid) then
+                                    triggerColaWarning(surv, "item", desc.TimePosition)
+                                    break
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        updateAllColas()
+    end)
+
+    ToolkitState.colaWarning = {
+        updateAll = updateAllColas,
+        destroy = function()
+            for surv in pairs(activeColas) do
+                removeBillboard(surv)
+            end
+            if warnFolder then
+                pcall(function()
+                    warnFolder:Destroy()
+                end)
+            end
+            cleanupColaWarnings()
+        end,
+    }
+end)()
+
+-- Ability Cooldown ESP (customizable overhead ability icons + live cooldown timers for all Survivors & Killers)
+;(function()
+    local CollectionService = game:GetService("CollectionService")
+
+    local ABILITY_CATALOG = {
+        -- Survivors (all 13 standard playable survivors + masked variants)
+        Noob = {
+            { Key = "BloxyCola", Label = "Cola", Order = 1, CooldownKey = "BloxyColaCooldown", Cooldown = 50, Icon = "rbxassetid://133994175153795", AnimKeys = { "Drinking1" }, AnimIds = { "124033675853489", "113001790502202", "93922799477446" }, SoundKeys = { "BloxyColaWindup" }, SoundIds = { "84344207851772", "88464995038897", "82878515473340", "103618446742514" } },
+            { Key = "SlateskinPotion", Label = "Slateskin", Order = 2, CooldownKey = "SlateskinPotionCooldown", Cooldown = 44, Icon = "rbxassetid://133354880475554", SoundKeys = { "SlateskinEnd", "SlateskinManualCancel" }, SoundIds = { "75649380602073", "98299529792147", "100161749342866", "76509870750986" } },
+            { Key = "Ghostburger", Label = "Burger", Order = 3, CooldownKey = "GhostburgerCooldown", Cooldown = 40, Icon = "rbxassetid://112547374697556", AnimKeys = { "Eating" }, AnimIds = { "121781457295101" }, SoundKeys = { "GhostburgerWindup" }, SoundIds = { "113525575193366" } },
+        },
+        Shedletsky = {
+            { Key = "Slash", Label = "Slash", Order = 1, CooldownKey = "SlashCooldown", Cooldown = 40, Icon = "rbxassetid://85282571177550", AnimKeys = { "Slash" }, AnimIds = { "116618003477002" }, SoundKeys = { "Slash" }, SoundIds = { "12222208" } },
+            { Key = "FriedChicken", Label = "Chicken", Order = 2, CooldownKey = "FriedChickenCooldown", Cooldown = 70, Icon = "rbxassetid://87451970500470", AnimKeys = { "EatChicken" }, AnimIds = { "121781457295101" }, SoundKeys = { "EatFriedChicken" }, SoundIds = { "112706821141906" } },
+        },
+        ShedletskyMasked = {
+            { Key = "Slash", Label = "Slash", Order = 1, CooldownKey = "SlashCooldown", Cooldown = 40, Icon = "rbxassetid://85282571177550", AnimKeys = { "Slash" }, AnimIds = { "116618003477002" }, SoundKeys = { "Slash" }, SoundIds = { "12222208" } },
+            { Key = "FriedChicken", Label = "Chicken", Order = 2, CooldownKey = "FriedChickenCooldown", Cooldown = 70, Icon = "rbxassetid://87451970500470", AnimKeys = { "EatChicken" }, AnimIds = { "121781457295101" }, SoundKeys = { "EatFriedChicken" }, SoundIds = { "112706821141906" } },
+        },
+        Guest1337 = {
+            { Key = "Block", Label = "Block", Order = 1, CooldownKey = "BlockCooldown", Cooldown = 27, Icon = "rbxassetid://137576632569674", AnimKeys = { "Block" }, AnimIds = { "72722244508749" }, SoundKeys = { "BlockStart" }, SoundIds = { "8028421882" } },
+            { Key = "Charge", Label = "Charge", Order = 2, CooldownKey = "ChargeCooldown", Cooldown = 40, Icon = "rbxassetid://73254549946762", AnimKeys = { "Charge" }, AnimIds = { "106014898528300" }, SoundKeys = { "ChargingStart" }, SoundIds = { "126814334954192" } },
+            { Key = "Punch", Label = "Punch", Order = 3, CooldownKey = "PunchCooldown", Cooldown = 55, Icon = "rbxassetid://86535502112498", AnimKeys = { "Punch", "ParryPunch" }, AnimIds = { "87259391926321" }, SoundKeys = { "Punch", "Parry", "PunchWindup", "CriticalPunch" }, SoundIds = { "133398613783505", "116900970230089", "609342351", "13471740561" } },
+        },
+        TwoTime = {
+            { Key = "Dagger", Label = "Dagger", Order = 1, CooldownKey = "DaggerCooldown", Cooldown = 30, Icon = "rbxassetid://129077533212750", AnimKeys = { "Stab" }, AnimIds = { "100725497418533" }, SoundKeys = { "Stab", "CrouchStab" }, SoundIds = { "134932463887703", "101489994047160" } },
+            { Key = "Crouch", Label = "Crouch", Order = 2, CooldownKey = "CrouchCooldown", Cooldown = 30, MinCooldownKey = "CrouchMinCooldown", MinCooldown = 15, ActiveAttr = "Crouching", Icon = "rbxassetid://77707049887484" },
+            { Key = "Pray", Label = "Pray", Order = 3, CooldownKey = "PrayInterruptCooldown", Cooldown = 6, Icon = "rbxassetid://83582849559932", AnimKeys = { "PrayEnd" }, AnimIds = { "128618603028985" }, SoundKeys = { "PrayFinish" }, SoundIds = { "130422202396683" } },
+        },
+        Chance = {
+            { Key = "CoinFlip", Label = "Flip", Order = 1, CooldownKey = "CoinFlipCooldown", Cooldown = 1.75, Icon = "rbxassetid://91225744028483", AnimKeys = { "FlipCoinHeads", "FlipCoinTails" }, AnimIds = { "128455891079960", "88851377209988" }, SoundKeys = { "FlipCoinSFX" }, SoundIds = { "75899331923838" } },
+            { Key = "Shoot", Label = "Shoot", Order = 2, CooldownKey = "ShootCooldown", Cooldown = 45, Icon = "rbxassetid://78498256535383", AnimKeys = { "GunFire", "GunFail", "GunExplode" }, AnimIds = { "90499469533503", "82516682306810", "118647044497447" }, SoundKeys = { "GunFireSuccessSFX", "GunWindUpSFX", "GunFailSFX", "GunExplodeSFX" }, SoundIds = { "121120408563206", "139012439429121", "2814355346" } },
+            { Key = "Reroll", Label = "Reroll", Order = 3, CooldownKey = "RerollCooldown", Cooldown = 20, Icon = "rbxassetid://80029151869083", SoundKeys = { "StatRerollSFX" }, SoundIds = { "83163547903343" } },
+            { Key = "HatFix", Label = "Hat Fix", Order = 4, CooldownKey = "HatFixCooldown", Cooldown = 60, Icon = "rbxassetid://93434599531478", AnimKeys = { "HatFix" }, AnimIds = { "133461474706559" } },
+        },
+        Elliot = {
+            { Key = "ThrowPizza", Label = "Pizza", Order = 1, CooldownKey = "ThrowPizzaCooldown", Cooldown = 30, Icon = "rbxassetid://93578432067529", AnimKeys = { "ThrowPizza" }, AnimIds = { "114155003741146" }, SoundKeys = { "PizzaThrown" }, SoundIds = { "114810361288106" } },
+            { Key = "RushHour", Label = "Rush", Order = 2, CooldownKey = "RushHourCooldown", Cooldown = 30, Icon = "rbxassetid://128250550180598", AnimKeys = { "RushStartup" }, AnimIds = { "81632225069352" }, SoundKeys = { "RushHourStart" }, SoundIds = { "84766394210518" } },
+        },
+        Builderman = {
+            { Key = "Sentry", Label = "Sentry", Order = 1, CooldownKey = "SentryDestroyedCooldown", Cooldown = 35, Icon = "rbxassetid://104441527277654", SoundKeys = { "SentryDestroyed" }, SoundIds = { "132848141808467" } },
+            { Key = "Dispenser", Label = "Dispenser", Order = 2, CooldownKey = "DispenserDestroyedCooldown", Cooldown = 30, Icon = "rbxassetid://102952736333903", SoundKeys = { "DispenserDestroyed" }, SoundIds = { "81512446503819" } },
+        },
+        Dusekkar = {
+            { Key = "SpawnProtection", Label = "Shield", Order = 1, CooldownKey = "SpawnProtectionCooldown", Cooldown = 48, StartOnAttr = "Protecting", Icon = "rbxassetid://136501603087283", AnimKeys = { "StaffStartup" }, AnimIds = { "92305864294317" }, SoundKeys = { "SpawnProtectionActivate" }, SoundIds = { "88967578065672" } },
+            { Key = "PlasmaBeam", Label = "Beam", Order = 2, CooldownKey = "PlasmaBeamCooldown", Cooldown = 24, Icon = "rbxassetid://83030778673034", SoundKeys = { "PlasmaBeamShoot" }, SoundIds = { "91174954264731" } },
+            { Key = "Omniscience", Label = "Omni", Order = 3, CooldownKey = "OmniscienceCooldown", Cooldown = 24, Icon = "rbxassetid://113899382879593", AnimKeys = { "Omniscience" }, AnimIds = { "121075988661148" }, SoundKeys = { "OmniscienceWindup" }, SoundIds = { "92972740317087", "98157312451933", "89954435680726" } },
+        },
+        Taph = {
+            { Key = "Tripwire", Label = "Tripwire", Order = 1, CooldownKey = "TripwireCooldown", Cooldown = 25, ActiveAttr = "PlacingTripwire", Icon = "rbxassetid://135707604176757", AnimKeys = { "TripwirePlaceEnd" }, AnimIds = { "122093265676661" }, SoundKeys = { "TripwirePlace" }, SoundIds = { "88350655313290" } },
+            { Key = "SubspaceTripmine", Label = "Mine", Order = 2, CooldownKey = "SubspaceTripmineCooldown", Cooldown = 35, Icon = "rbxassetid://89334370123950", AnimKeys = { "ThrowSubspace" }, AnimIds = { "134027914413177" }, SoundKeys = { "SubspaceToss" }, SoundIds = { "132157410727495" } },
+        },
+        ["007n7"] = {
+            { Key = "Clone", Label = "Clone", Order = 1, CooldownKey = "CloneCooldown", Cooldown = 27, Icon = "rbxassetid://83534637834767" },
+            { Key = "c00lgui", Label = "c00lgui", Order = 2, CooldownKey = "c00lguiCooldown", Cooldown = 50, Icon = "rbxassetid://89910721511648", AnimKeys = { "c00lguiStart" }, AnimIds = { "123915228705093" }, SoundKeys = { "c00lguiActivated" }, SoundIds = { "88730833027112" } },
+        },
+        JaneDoe = {
+            { Key = "Crystal", Label = "Crystal", Order = 1, Cooldown = 16, Icon = "rbxassetid://105915329809523", AnimKeys = { "CrystalThrow" }, AnimIds = { "139929602101552" }, SoundKeys = { "CrystalFire" }, SoundIds = { "71512439901976" } },
+            { Key = "Axe", Label = "Axe", Order = 2, Cooldown = 35, Icon = "rbxassetid://132860556350463", AnimKeys = { "Axe" }, AnimIds = { "111918351126361" }, SoundKeys = { "Swing" }, SoundIds = { "104632327472742" } },
+        },
+        JaneDoeMasked = {
+            { Key = "Crystal", Label = "Crystal", Order = 1, Cooldown = 16, Icon = "rbxassetid://105915329809523", AnimKeys = { "CrystalThrow" }, AnimIds = { "139929602101552" }, SoundKeys = { "CrystalFire" }, SoundIds = { "71512439901976" } },
+            { Key = "Axe", Label = "Axe", Order = 2, Cooldown = 35, Icon = "rbxassetid://132860556350463", AnimKeys = { "Axe" }, AnimIds = { "111918351126361" }, SoundKeys = { "Swing" }, SoundIds = { "104632327472742" } },
+        },
+        Veeronica = {
+            { Key = "Vandalism", Label = "Spray", Order = 1, CooldownKey = "VandalismUsedCooldown", Cooldown = 12, Icon = "rbxassetid://99162825735363", SoundKeys = { "SprayCompleted" }, SoundIds = { "123789929735404" } },
+            { Key = "Sk8", Label = "Sk8", Order = 2, CooldownKey = "Sk8CD", Cooldown = 5, ActiveAnimId = "84938340845753", Icon = "rbxassetid://113273966501923", SoundKeys = { "Sk8Stop" }, SoundIds = { "101977738852375" } },
+            { Key = "ActivateBattery", Label = "Battery", Order = 4, CooldownKey = "ActivateBatteryCooldown", Cooldown = 75, Icon = "rbxassetid://111551796924061", SoundKeys = { "BatteryStart" }, SoundIds = { "131781175822305" } },
+        },
+        Helperbot = {
+            { Key = "Pulse", Label = "Pulse", Order = 1, CooldownKey = "PulseCooldown", Cooldown = 44, Icon = "rbxassetid://127410699461731", AnimKeys = { "Pulse" }, AnimIds = { "75392643019115" }, SoundKeys = { "Pulse", "PulseWindup" }, SoundIds = { "100185762426837", "135197235575211" } },
+            { Key = "Inspiration", Label = "Inspire", Order = 2, CooldownKey = "InspirationCooldown", Cooldown = 46, StartOnInspire = true, Icon = "rbxassetid://126611529586683", AnimKeys = { "Inspire" }, AnimIds = { "100477375627208" }, SoundKeys = { "Inspire", "InspireWindup" }, SoundIds = { "130600656919984", "72294388744720" } },
+        },
+
+        -- Killers (all 10 standard playable killers + masked/swift variants; M1 basic attacks omitted)
+        ["1x1x1x1"] = {
+            { Key = "MassInfection", Label = "Infection", Order = 1, CooldownKey = "MassInfectionCooldown", Cooldown = 15, Icon = "rbxassetid://112065267803856", AnimKeys = { "MassInfection" }, AnimIds = { "99050723653468" }, SoundKeys = { "MassInfection" }, SoundIds = { "132331977491979" } },
+            { Key = "Entanglement", Label = "Entangle", Order = 2, CooldownKey = "EntanglementCooldown", Cooldown = 15, Icon = "rbxassetid://119069138923680", AnimKeys = { "Entanglement" }, AnimIds = { "133272604443790" }, SoundKeys = { "Entanglement" }, SoundIds = { "105934041806374" } },
+            { Key = "UnstableEye", Label = "Eye", Order = 3, CooldownKey = "UnstableEyeCooldown", Cooldown = 25, Icon = "rbxassetid://135373963092918", AnimKeys = { "UnstableEye" }, AnimIds = { "103951585216630" }, SoundKeys = { "UnstableEye" }, SoundIds = { "91495033241141" } },
+            { Key = "RejuvenateTheRotten", Label = "Minions", Order = 4, CooldownKey = "RejuvenateTheRottenCooldown", Cooldown = 30, Icon = "rbxassetid://102037518703784", AnimKeys = { "RejuvenateTheRotten" }, AnimIds = { "116996902830888" }, SoundKeys = { "RejuvenateTheRotten" }, SoundIds = { "120877949577353" } },
+        },
+        ["1x1x1x1Masked"] = {
+            { Key = "MassInfection", Label = "Infection", Order = 1, CooldownKey = "MassInfectionCooldown", Cooldown = 15, Icon = "rbxassetid://112065267803856", AnimKeys = { "MassInfection" }, AnimIds = { "99050723653468" }, SoundKeys = { "MassInfection" }, SoundIds = { "132331977491979" } },
+            { Key = "Entanglement", Label = "Entangle", Order = 2, CooldownKey = "EntanglementCooldown", Cooldown = 15, Icon = "rbxassetid://119069138923680", AnimKeys = { "Entanglement" }, AnimIds = { "133272604443790" }, SoundKeys = { "Entanglement" }, SoundIds = { "105934041806374" } },
+            { Key = "UnstableEye", Label = "Eye", Order = 3, CooldownKey = "UnstableEyeCooldown", Cooldown = 25, Icon = "rbxassetid://135373963092918", AnimKeys = { "UnstableEye" }, AnimIds = { "103951585216630" }, SoundKeys = { "UnstableEye" }, SoundIds = { "91495033241141" } },
+            { Key = "RejuvenateTheRotten", Label = "Minions", Order = 4, CooldownKey = "RejuvenateTheRottenCooldown", Cooldown = 30, Icon = "rbxassetid://102037518703784", AnimKeys = { "RejuvenateTheRotten" }, AnimIds = { "116996902830888" }, SoundKeys = { "RejuvenateTheRotten" }, SoundIds = { "120877949577353" } },
+        },
+        Slasher = {
+            { Key = "Behead", Label = "Behead", Order = 1, CooldownKey = "BeheadCooldown", Cooldown = 18, EnragedCooldownKey = "EnragedBeheadCooldown", EnragedCooldown = 12, Icon = "rbxassetid://115283980500353", AnimKeys = { "Behead", "EnragedBehead" }, AnimIds = { "126355327951215" } },
+            { Key = "GashingWound", Label = "Gashing", Order = 2, CooldownKey = "GashingWoundCooldown", Cooldown = 32, EnragedCooldownKey = "EnragedGashingWoundCooldown", EnragedCooldown = 24, NoResetWhileActive = true, Icon = "rbxassetid://96900331272883", AnimKeys = { "GashingWoundStart", "GashingWound" }, AnimIds = { "121086746534252", "101736016625776", "109845134167647" }, SoundKeys = { "GashingWoundSwing", "GashingWoundHit", "GashingWoundMiss" }, SoundIds = { "102228729296384", "127648610882555", "84353899757208" } },
+            { Key = "RagingPace", Label = "Raging", Order = 3, CooldownKey = "RagingPaceCooldown", Cooldown = 30, SetsEnragedDuration = 14.5, Icon = "rbxassetid://86530225037587", AnimKeys = { "EnragedStart" }, AnimIds = { "85591573377728" }, SoundKeys = { "EnragedStart" }, SoundIds = { "112390922764994" } },
+        },
+        SlasherMasked = {
+            { Key = "Behead", Label = "Behead", Order = 1, CooldownKey = "BeheadCooldown", Cooldown = 18, EnragedCooldownKey = "EnragedBeheadCooldown", EnragedCooldown = 12, Icon = "rbxassetid://115283980500353", AnimKeys = { "Behead", "EnragedBehead" }, AnimIds = { "126355327951215" } },
+            { Key = "GashingWound", Label = "Gashing", Order = 2, CooldownKey = "GashingWoundCooldown", Cooldown = 32, EnragedCooldownKey = "EnragedGashingWoundCooldown", EnragedCooldown = 24, NoResetWhileActive = true, Icon = "rbxassetid://96900331272883", AnimKeys = { "GashingWoundStart", "GashingWound" }, AnimIds = { "121086746534252", "101736016625776", "109845134167647" }, SoundKeys = { "GashingWoundSwing", "GashingWoundHit", "GashingWoundMiss" }, SoundIds = { "102228729296384", "127648610882555", "84353899757208" } },
+            { Key = "RagingPace", Label = "Raging", Order = 3, CooldownKey = "RagingPaceCooldown", Cooldown = 30, SetsEnragedDuration = 14.5, Icon = "rbxassetid://86530225037587", AnimKeys = { "EnragedStart" }, AnimIds = { "85591573377728" }, SoundKeys = { "EnragedStart" }, SoundIds = { "112390922764994" } },
+        },
+        SlasherSwift = {
+            { Key = "Behead", Label = "Behead", Order = 1, CooldownKey = "BeheadCooldown", Cooldown = 9, EnragedCooldownKey = "EnragedBeheadCooldown", EnragedCooldown = 6, Icon = "rbxassetid://115283980500353", AnimKeys = { "Behead", "EnragedBehead" }, AnimIds = { "126355327951215" } },
+            { Key = "GashingWound", Label = "Gashing", Order = 2, CooldownKey = "GashingWoundCooldown", Cooldown = 16, EnragedCooldownKey = "EnragedGashingWoundCooldown", EnragedCooldown = 12, NoResetWhileActive = true, Icon = "rbxassetid://96900331272883", AnimKeys = { "GashingWoundStart", "GashingWound" }, AnimIds = { "121086746534252", "101736016625776", "109845134167647" }, SoundKeys = { "GashingWoundSwing", "GashingWoundHit", "GashingWoundMiss" }, SoundIds = { "102228729296384", "127648610882555", "84353899757208" } },
+            { Key = "RagingPace", Label = "Raging", Order = 3, CooldownKey = "RagingPaceCooldown", Cooldown = 15, SetsEnragedDuration = 14.5, Icon = "rbxassetid://86530225037587", AnimKeys = { "EnragedStart" }, AnimIds = { "85591573377728" }, SoundKeys = { "EnragedStart" }, SoundIds = { "112390922764994" } },
+        },
+        Jason = {
+            { Key = "Behead", Label = "Behead", Order = 1, CooldownKey = "BeheadCooldown", Cooldown = 18.5, EnragedCooldownKey = "EnragedBeheadCooldown", EnragedCooldown = 12, Icon = "rbxassetid://83553911625628", AnimKeys = { "Behead", "EnragedBehead" }, AnimIds = { "126355327951215" } },
+            { Key = "GashingWound", Label = "Gashing", Order = 2, CooldownKey = "GashingWoundCooldown", Cooldown = 40, EnragedCooldownKey = "EnragedGashingWoundCooldown", EnragedCooldown = 32, NoResetWhileActive = true, Icon = "rbxassetid://132724488499212", AnimKeys = { "GashingWoundStart", "GashingWound" }, AnimIds = { "121086746534252" }, SoundKeys = { "GashingWoundSwing" }, SoundIds = { "102228729296384" } },
+            { Key = "RagingPace", Label = "Raging", Order = 3, CooldownKey = "RagingPaceCooldown", Cooldown = 30, SetsEnragedDuration = 14.5, Icon = "rbxassetid://112952508748158", AnimKeys = { "EnragedStart" }, AnimIds = { "85591573377728" }, SoundKeys = { "EnragedStart" }, SoundIds = { "112390922764994" } },
+        },
+        c00lkidd = {
+            { Key = "CorruptNature", Label = "Corrupt", Order = 1, CooldownKey = "CorruptNatureCooldown", Cooldown = 13, Icon = "rbxassetid://81200466982776", AnimKeys = { "CorruptNature" }, AnimIds = { "18885919947" }, SoundKeys = { "CorruptThrow" }, SoundIds = { "86570181006382" } },
+            { Key = "WalkspeedOverride", Label = "Walkspeed", Order = 2, CooldownKey = "WalkspeedOverrideCooldown", Cooldown = 20, ActiveAttr = "C00lkiddWSOActive", Icon = "rbxassetid://101955457812737", AnimKeys = { "WalkspeedOverrideHit", "WalkspeedOverrideMiss" }, AnimIds = { "18885937766", "18885940850" }, SoundKeys = { "WalkspeedOverrideHit", "WalkspeedOverrideTimeout" }, SoundIds = { "80919153988550", "105442738366569" } },
+            { Key = "PizzaDelivery", Label = "Delivery", Order = 3, CooldownKey = "PizzaDeliveryCooldown", Cooldown = 50, Icon = "rbxassetid://105652328381208", AnimKeys = { "SummonPizzaDelivery" }, AnimIds = { "18885915433" }, SoundKeys = { "PizzaDeliveryPunchGround", "PizzaDeliveryGuySpawned" }, SoundIds = { "128307808203038", "118973549818395" } },
+        },
+        c00lkiddMasked = {
+            { Key = "CorruptNature", Label = "Corrupt", Order = 1, CooldownKey = "CorruptNatureCooldown", Cooldown = 13, Icon = "rbxassetid://81200466982776", AnimKeys = { "CorruptNature" }, AnimIds = { "18885919947" }, SoundKeys = { "CorruptThrow" }, SoundIds = { "86570181006382" } },
+            { Key = "WalkspeedOverride", Label = "Walkspeed", Order = 2, CooldownKey = "WalkspeedOverrideCooldown", Cooldown = 20, ActiveAttr = "C00lkiddWSOActive", Icon = "rbxassetid://101955457812737", AnimKeys = { "WalkspeedOverrideHit", "WalkspeedOverrideMiss" }, AnimIds = { "18885937766", "18885940850" }, SoundKeys = { "WalkspeedOverrideHit", "WalkspeedOverrideTimeout" }, SoundIds = { "80919153988550", "105442738366569" } },
+            { Key = "PizzaDelivery", Label = "Delivery", Order = 3, CooldownKey = "PizzaDeliveryCooldown", Cooldown = 50, Icon = "rbxassetid://105652328381208", AnimKeys = { "SummonPizzaDelivery" }, AnimIds = { "18885915433" }, SoundKeys = { "PizzaDeliveryPunchGround", "PizzaDeliveryGuySpawned" }, SoundIds = { "128307808203038", "118973549818395" } },
+        },
+        JohnDoe = {
+            { Key = "CorruptEnergy", Label = "Spikes", Order = 1, CooldownKey = "CorruptEnergyCD", Cooldown = 18, Icon = "rbxassetid://83849304758564", AnimKeys = { "CorruptEnergy" }, AnimIds = { "127172483138092" }, SoundKeys = { "CorruptEnergy" }, SoundIds = { "85454287620307" } },
+            { Key = "DigitalFootprint", Label = "Footprint", Order = 2, CooldownKey = "DigitalFootprintCooldown", Cooldown = 3, Icon = "rbxassetid://83206360003394", AnimKeys = { "DigitalFootprint" }, AnimIds = { "86758834842420" } },
+            { Key = "404Error", Label = "404 Error", Order = 3, CooldownKey = "404ErrorCooldown", Cooldown = 20, Icon = "rbxassetid://131116145215571", SoundKeys = { "404Error", "404ErrorError" }, SoundIds = { "106002371326678", "90307135163105" } },
+        },
+        Noli = {
+            { Key = "VoidRush", Label = "Void Rush", Order = 1, CooldownKey = "VoidRushC00ldown", Cooldown = 20, ActiveAttr = "VoidRushState", ActiveAttrValues = { Charging = true, Dashing = true, Hit = true, Combo = true }, Icon = "rbxassetid://110747688363796", AnimIds = { "139321362207112", "94039555054855" }, SoundKeys = { "VoidRushCancel", "VoidRushMissCancelled", "VoidRushMissCrashed", "VoidRushMissNonChar", "VoidRushMissStunned", "VoidRushMissTimeout" }, SoundIds = { "105484443350662", "77652597584455" } },
+            { Key = "Nova", Label = "Nova", Order = 2, CooldownKey = "NovaCooldown", Cooldown = 12, Icon = "rbxassetid://70669903126039", AnimKeys = { "NovaDet" }, AnimIds = { "125504560920616" }, SoundKeys = { "Nova", "NovaShatter", "NovaDefused" }, SoundIds = { "90768093259753", "135436309", "9117341652" } },
+            { Key = "Observant", Label = "Observant", Order = 3, CooldownKey = "ObservantC00ldown", Cooldown = 30, CancelCooldown = 15, ActiveAnimId = "104744456957363", EndUsesCancelCooldown = true, Icon = "rbxassetid://86665948552323", AnimKeys = { "ObservantTeleport", "ObservantEnd" }, AnimIds = { "140042539182927" }, SoundKeys = { "ObservantTeleport", "ObservantGeneratorEnd" }, SoundIds = { "5066021887", "106145041472451" } },
+        },
+        NoliMasked = {
+            { Key = "VoidRush", Label = "Void Rush", Order = 1, CooldownKey = "VoidRushC00ldown", Cooldown = 20, ActiveAttr = "VoidRushState", ActiveAttrValues = { Charging = true, Dashing = true, Hit = true, Combo = true }, Icon = "rbxassetid://110747688363796", AnimIds = { "139321362207112", "94039555054855" }, SoundKeys = { "VoidRushCancel", "VoidRushMissCancelled", "VoidRushMissCrashed", "VoidRushMissNonChar", "VoidRushMissStunned", "VoidRushMissTimeout" }, SoundIds = { "105484443350662", "77652597584455" } },
+            { Key = "Nova", Label = "Nova", Order = 2, CooldownKey = "NovaCooldown", Cooldown = 12, Icon = "rbxassetid://70669903126039", AnimKeys = { "NovaDet" }, AnimIds = { "125504560920616" }, SoundKeys = { "Nova", "NovaShatter", "NovaDefused" }, SoundIds = { "90768093259753", "135436309", "9117341652" } },
+            { Key = "Observant", Label = "Observant", Order = 3, CooldownKey = "ObservantC00ldown", Cooldown = 30, CancelCooldown = 15, ActiveAnimId = "104744456957363", EndUsesCancelCooldown = true, Icon = "rbxassetid://86665948552323", AnimKeys = { "ObservantTeleport", "ObservantEnd" }, AnimIds = { "140042539182927" }, SoundKeys = { "ObservantTeleport", "ObservantGeneratorEnd" }, SoundIds = { "5066021887", "106145041472451" } },
+        },
+        Azure = {
+            { Key = "Sow", Label = "Sow", Order = 1, Cooldown = 10, Icon = "rbxassetid://109787679155717", AnimKeys = { "Sow" }, AnimIds = { "129442283793163" }, SoundKeys = { "Sow", "SowWindup" }, SoundIds = { "140309071002261", "139606598218899" } },
+            { Key = "Blossom", Label = "Blossom", Order = 2, Cooldown = 8, Icon = "rbxassetid://117545955019424", AnimKeys = { "Stigmatize" }, AnimIds = { "132652818910880" }, SoundKeys = { "Blossom" }, SoundIds = { "117484512154196" } },
+            { Key = "Grab", Label = "Grab", Order = 3, Cooldown = 22, CancelCooldown = 5, Icon = "rbxassetid://115907381502841", AnimKeys = { "GrabThrow", "GrabShootFailed" }, AnimIds = { "79706339461226", "97515610375937" }, SoundKeys = { "GrabThrow", "GrabPullFinished" }, SoundIds = { "114142144212583", "120320392202581" } },
+            { Key = "GolemShockwave", Label = "Blooming", Order = 4, Cooldown = 7, Icon = "rbxassetid://104124585268095", AnimKeys = { "GolemShockwave" }, AnimIds = { "112214222301930" }, SoundKeys = { "Shockwave", "ShockwaveWindup" }, SoundIds = { "139316396351592", "120874226102758" } },
+            { Key = "GolemFissure", Label = "Unearthing", Order = 5, Cooldown = 16, Icon = "rbxassetid://135461293091840", AnimKeys = { "GolemFissure" }, AnimIds = { "93070990592009" }, SoundKeys = { "FissureStomp", "FissureWindup" }, SoundIds = { "88448737717297", "114322994105086" } },
+        },
+        Nosferatu = {
+            { Key = "Uppercut", Label = "Bloodhook", Order = 1, Cooldown = 24, Icon = "rbxassetid://93747578668234", AnimKeys = { "Uppercut" }, AnimIds = { "79282445348798" }, SoundKeys = { "UppercutWindup" }, SoundIds = { "120038054863702" } },
+            { Key = "Spire", Label = "Cataclysm", Order = 2, Cooldown = 22, Icon = "rbxassetid://119327945150704", AnimKeys = { "SpireStart" }, AnimIds = { "72186169160926" }, SoundKeys = { "SpireStart" }, SoundIds = { "83428781642755" } },
+            { Key = "Bats", Label = "Feast", Order = 3, Cooldown = 16, Icon = "rbxassetid://122139471274199", SoundKeys = { "BatsBatHit", "BatsBatMiss", "BatsGround" }, SoundIds = { "104388455240670", "105672084180163" } },
+            { Key = "Ascent", Label = "Ascension", Order = 4, Cooldown = 32, NoResetWhileActive = true, Icon = "rbxassetid://87426383077507", AnimKeys = { "Ascent", "BatStart" }, AnimIds = { "97279203534534", "118826131543199" }, SoundKeys = { "AscentTransform" }, SoundIds = { "123356727212395" } },
+        },
+        Sixer = {
+            { Key = "DemonicPursuit", Label = "Pursuit", Order = 1, Cooldown = 30, Icon = "rbxassetid://112820220795591", AnimKeys = { "DemonicPursuitLunge", "DemonicPursuitCutscene" }, AnimIds = { "139309647473555", "88567465014619", "127502467840751" }, SoundKeys = { "DemonicPursuitLunge", "DemonicPursuitHit", "DemonicPursuitCutscene" }, SoundIds = { "71834552297085", "110877859670130", "122349424375883" } },
+            { Key = "InfernalCry", Label = "Cry", Order = 2, Cooldown = 20, Icon = "rbxassetid://85312426208381", AnimKeys = { "Cry" }, AnimIds = { "121808371053483" }, SoundKeys = { "CryWindup", "CryShockwave" }, SoundIds = { "131659092221462", "132684357236758" } },
+            { Key = "BloodHunt", Label = "Blood Rush", Order = 3, Cooldown = 30, WorkspaceActiveAttr = "BloodHuntActive", ResetAllOnActive = true, NoCooldownOnEnd = true, Icon = "rbxassetid://90131718849060", AnimKeys = { "EcholocationActivate" }, AnimIds = { "129890247062796" }, SoundKeys = { "Echolocation" }, SoundIds = { "118238967628320" } },
+        },
+        SixerMasked = {
+            { Key = "DemonicPursuit", Label = "Pursuit", Order = 1, Cooldown = 30, Icon = "rbxassetid://112820220795591", AnimKeys = { "DemonicPursuitLunge", "DemonicPursuitCutscene" }, AnimIds = { "139309647473555", "88567465014619", "127502467840751" }, SoundKeys = { "DemonicPursuitLunge", "DemonicPursuitHit", "DemonicPursuitCutscene" }, SoundIds = { "71834552297085", "110877859670130", "122349424375883" } },
+            { Key = "InfernalCry", Label = "Cry", Order = 2, Cooldown = 20, Icon = "rbxassetid://85312426208381", AnimKeys = { "Cry" }, AnimIds = { "121808371053483" }, SoundKeys = { "CryWindup", "CryShockwave" }, SoundIds = { "131659092221462", "132684357236758" } },
+            { Key = "BloodHunt", Label = "Blood Rush", Order = 3, Cooldown = 30, WorkspaceActiveAttr = "BloodHuntActive", ResetAllOnActive = true, NoCooldownOnEnd = true, Icon = "rbxassetid://90131718849060", AnimKeys = { "EcholocationActivate" }, AnimIds = { "129890247062796" }, SoundKeys = { "Echolocation" }, SoundIds = { "118238967628320" } },
+        },
+        Stalker = {
+            { Key = "Mutilation", Label = "Mutilate", Order = 1, CooldownKey = "MutilationCooldown", Cooldown = 15, Icon = "rbxassetid://134718299576350", AnimKeys = { "MutilationWindup", "MutilationAction" }, AnimIds = { "122823619449736", "70860577375223" } },
+            { Key = "WallGrab", Label = "Wall Grab", Order = 2, Cooldown = 20, CancelCooldown = 5, Icon = "rbxassetid://75187575185301", AnimKeys = { "WallLanded" }, AnimIds = { "97747248903545" } },
+            { Key = "Telekinesis", Label = "Telekinesis", Order = 3, Cooldown = 18, Icon = "rbxassetid://104374509882088", SoundIds = { "92307273051031" } },
+            { Key = "Nightfall", Label = "Nightfall", Order = 4, CooldownKey = "NightfallCooldown", Cooldown = 50, Icon = "rbxassetid://138235444363169", AnimKeys = { "NightfallScream" }, AnimIds = { "102891508571573" } },
+            { Key = "SecondSkin", Label = "2nd Skin", Order = 5, Cooldown = 20, ActiveTimeAttr = "SecondSkinEndsAt", Icon = "rbxassetid://87451970500470" },
+        },
+    }
+
+    local function getTrackedRole(model)
+        if not model or not model:IsA("Model") then
+            return nil
+        end
+        if model.Parent == SurvivorsFolder then
+            return "survivor"
+        end
+        if model.Parent == KillersFolder then
+            if model:HasTag("Hallucination") or model:GetAttribute("IsHallucination") == true then
+                return nil
+            end
+            return "killer"
+        end
+        return nil
+    end
+
+    local function findParentTrackedModel(inst)
+        local cur = inst
+        while cur do
+            local role = getTrackedRole(cur)
+            if role then
+                return cur, role
+            end
+            cur = cur.Parent
+        end
+        return nil, nil
+    end
+
+    local SUPPORT_SURVIVORS = {
+        Builderman = true,
+        Dusekkar = true,
+        Elliot = true,
+        Helperbot = true,
+        Taph = true,
+    }
+
+    local function isSupportSurvivor(surv)
+        local actor = getActorForCharacter(surv)
+        if type(actor) == "table" and type(actor.Config) == "table" and type(actor.Config.Class) == "string" then
+            return actor.Config.Class == "Support"
+        end
+        return SUPPORT_SURVIVORS[surv.Name] == true
+    end
+
+    local function collectActiveInspireZones()
+        local zones = {}
+        local seenHelperbots = {}
+
+        local mapFolder = workspace:FindFirstChild("Map")
+        if mapFolder then
+            for _, child in ipairs(mapFolder:GetChildren()) do
+                if child:IsA("BasePart")
+                    and not child.Anchored
+                    and string.sub(child.Name, 1, 23) == "HelperbotInspireZoneVis"
+                then
+                    local weld = child:FindFirstChildOfClass("Weld")
+                    local part0 = weld and weld.Part0
+                    local hbSurv = part0 and findParentSurvivorModel(part0) or nil
+                    if hbSurv and not seenHelperbots[hbSurv] then
+                        seenHelperbots[hbSurv] = true
+                        local actor = getActorForCharacter(hbSurv)
+                        local inspCfg = type(actor) == "table" and type(actor.Config) == "table" and actor.Config.Inspiration or nil
+                        local radius = tonumber(inspCfg and inspCfg.Radius) or 16
+                        local hasteLvl = tonumber(inspCfg and inspCfg.HasteStatus and inspCfg.HasteStatus[1] and inspCfg.HasteStatus[1].Level) or 5
+                        local hasteDur = tonumber(inspCfg and inspCfg.HasteStatus and inspCfg.HasteStatus[1] and inspCfg.HasteStatus[1].Duration) or 2
+                        table.insert(zones, {
+                            Source = hbSurv,
+                            Position = part0.Position,
+                            Radius = radius,
+                            Level = hasteLvl,
+                            Duration = hasteDur,
+                        })
+                    end
+                end
+            end
+        end
+
+        for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+            if not seenHelperbots[surv] then
+                local actor = getActorForCharacter(surv)
+                local isHelper = surv.Name == "Helperbot" or (type(actor) == "table" and actor.ActorName == "Helperbot")
+                if isHelper then
+                    local hum = surv:FindFirstChildOfClass("Humanoid")
+                    local root = surv:FindFirstChild("HumanoidRootPart") or surv.PrimaryPart
+                    if hum and hum.Health > 0 and root and root:IsA("BasePart") then
+                        local active = false
+                        if type(actor) == "table" and type(actor.State) == "table" and type(actor.State.ActiveZones) == "table" then
+                            if next(actor.State.ActiveZones) ~= nil then
+                                active = true
+                            end
+                        end
+                        if not active then
+                            for _, desc in ipairs(surv:GetDescendants()) do
+                                if desc:IsA("Sound") and desc.IsPlaying and normalizeAssetId(desc.SoundId) == "82283824877220" then
+                                    active = true
+                                    break
+                                end
+                            end
+                        end
+                        if active then
+                            seenHelperbots[surv] = true
+                            local inspCfg = type(actor) == "table" and type(actor.Config) == "table" and actor.Config.Inspiration or nil
+                            local radius = tonumber(inspCfg and inspCfg.Radius) or 16
+                            local hasteLvl = tonumber(inspCfg and inspCfg.HasteStatus and inspCfg.HasteStatus[1] and inspCfg.HasteStatus[1].Level) or 5
+                            local hasteDur = tonumber(inspCfg and inspCfg.HasteStatus and inspCfg.HasteStatus[1] and inspCfg.HasteStatus[1].Duration) or 2
+                            table.insert(zones, {
+                                Source = surv,
+                                Position = root.Position,
+                                Radius = radius,
+                                Level = hasteLvl,
+                                Duration = hasteDur,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+
+        return zones
+    end
+
+    local function getEspParent()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        if okHui and hui then
+            return hui
+        end
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        if okCore and coreGui then
+            return coreGui
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end
+
+    local function cleanupAbilityEsp()
+        local okHui, hui = pcall(function()
+            if type(gethui) == "function" then
+                return gethui()
+            end
+            return nil
+        end)
+        local okCore, coreGui = pcall(function()
+            return game:GetService("CoreGui")
+        end)
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        for _, container in ipairs({ if okHui then hui else nil, if okCore then coreGui else nil, playerGui }) do
+            if container then
+                for _, child in ipairs(container:GetChildren()) do
+                    if child.Name == "__ForsakenToolkitAbilityEsp" then
+                        pcall(function()
+                            child:Destroy()
+                        end)
+                    end
+                end
+            end
+        end
+    end
+
+    cleanupAbilityEsp()
+
+    local espFolder = Instance.new("Folder")
+    espFolder.Name = "__ForsakenToolkitAbilityEsp"
+    local espParent = getEspParent()
+    if espParent then
+        espFolder.Parent = espParent
+    end
+
+    local tracked = {} -- [surv] = { Specs, Cooldowns = { [key] = { Until, Duration } }, Billboard, Container, Scale, Slots = { [key] = { Holder, Frame, Stroke, Image, Shade, Timer } } }
+
+    local function collectAssetIds(value, out)
+        if type(value) == "string" then
+            local id = normalizeAssetId(value)
+            if id then
+                out[id] = true
+            end
+        elseif type(value) == "table" then
+            for _, v in pairs(value) do
+                collectAssetIds(v, out)
+            end
+        end
+    end
+
+    local baseCfgCache = {}
+    local skinCfgCache = {}
+    local function loadCharacterConfigs(surv, role, actorName)
+        local assets = ReplicatedStorage:FindFirstChild("Assets")
+        local roleFolderName = if role == "killer" then "Killers" else "Survivors"
+        local baseKey = roleFolderName .. ":" .. actorName
+        local baseCfg = baseCfgCache[baseKey]
+        if baseCfg == nil then
+            baseCfg = false
+            local charFolder = assets and assets:FindFirstChild(roleFolderName)
+            local charObj = charFolder and charFolder:FindFirstChild(actorName)
+            local cfgMod = charObj and charObj:FindFirstChild("Config")
+            if cfgMod and cfgMod:IsA("ModuleScript") then
+                local ok, res = pcall(require, cfgMod)
+                if ok and type(res) == "table" then
+                    baseCfg = res
+                end
+            end
+            baseCfgCache[baseKey] = baseCfg
+        end
+
+        local skinName = surv:GetAttribute("SkinName")
+        local skinCfg = false
+        if type(skinName) == "string" and skinName ~= "" then
+            local skinKey = baseKey .. ":" .. skinName
+            skinCfg = skinCfgCache[skinKey]
+            if skinCfg == nil then
+                skinCfg = false
+                local skinsRoot = assets and assets:FindFirstChild("Skins")
+                local roleSkins = skinsRoot and skinsRoot:FindFirstChild(roleFolderName)
+                local actorSkins = roleSkins and roleSkins:FindFirstChild(actorName)
+                local skinObj = actorSkins and actorSkins:FindFirstChild(skinName)
+                local cfgMod = skinObj and skinObj:FindFirstChild("Config")
+                if cfgMod and cfgMod:IsA("ModuleScript") then
+                    local ok, res = pcall(require, cfgMod)
+                    if ok and type(res) == "table" then
+                        skinCfg = res
+                    end
+                end
+                skinCfgCache[skinKey] = skinCfg
+            end
+        end
+
+        return (if baseCfg ~= false then baseCfg else nil), (if skinCfg ~= false then skinCfg else nil), skinName
+    end
+
+    local function resolveSpecsForSurvivor(surv)
+        local actor = getActorForCharacter(surv)
+        local role = getTrackedRole(surv)
+        local actorName = (type(actor) == "table" and type(actor.ActorName) == "string" and actor.ActorName) or surv.Name
+        local baseList = ABILITY_CATALOG[actorName]
+        if not baseList then
+            return nil
+        end
+
+        local actorCfg = type(actor) == "table" and type(actor.Config) == "table" and actor.Config or nil
+        local baseCfg, skinCfg, skinName = loadCharacterConfigs(surv, role, actorName)
+        local cfgList = {}
+        if actorCfg then table.insert(cfgList, actorCfg) end
+        if baseCfg and baseCfg ~= actorCfg then table.insert(cfgList, baseCfg) end
+        if skinCfg and skinCfg ~= actorCfg then table.insert(cfgList, skinCfg) end
+        local primaryCfg = actorCfg or baseCfg
+        local behAb = type(actor) == "table" and type(actor.Behavior) == "table" and type(actor.Behavior.Abilities) == "table" and actor.Behavior.Abilities or nil
+
+        -- Collect skin-aware special anim/sound maps for non-catalog events (BlockSuccess, Slash exit, Grab windup/shoot/end, Observant cancel, Execution)
+        local specialAnims = { SlashExit = {}, GrabShoot = {}, GrabWindup = {}, ObservantLoop = {}, Execution = {} }
+        local specialSounds = { BlockSuccess = {}, GrabShoot = {}, GrabEnd = {}, ObservantOff = {}, BloodOrbCollect = {} }
+        for _, c in ipairs(cfgList) do
+            if type(c.Animations) == "table" then
+                collectAssetIds(c.Animations.Slash, specialAnims.SlashExit)
+                collectAssetIds(c.Animations.EnragedSlash, specialAnims.SlashExit)
+                collectAssetIds(c.Animations.GrabShoot, specialAnims.GrabShoot)
+                collectAssetIds(c.Animations.GrabWindup, specialAnims.GrabWindup)
+                collectAssetIds(c.Animations.GrabWindupIdle, specialAnims.GrabWindup)
+                collectAssetIds(c.Animations.ObservantLoop, specialAnims.ObservantLoop)
+                collectAssetIds(c.Animations.Execution, specialAnims.Execution)
+            end
+            if type(c.Sounds) == "table" then
+                collectAssetIds(c.Sounds.BlockSuccess, specialSounds.BlockSuccess)
+                collectAssetIds(c.Sounds.GrabShoot, specialSounds.GrabShoot)
+                collectAssetIds(c.Sounds.GrabEnd, specialSounds.GrabEnd)
+                collectAssetIds(c.Sounds.ObservantOff, specialSounds.ObservantOff)
+                collectAssetIds(c.Sounds.BloodOrbCollect, specialSounds.BloodOrbCollect)
+            end
+        end
+
+        local resolved = {}
+        for _, spec in ipairs(baseList) do
+            local abCfg = behAb and behAb[spec.Key] or nil
+            local icon = (type(abCfg) == "table" and type(abCfg.Icon) == "string" and abCfg.Icon ~= "" and abCfg.Icon) or spec.Icon
+            local behCd = (type(abCfg) == "table" and type(abCfg.Cooldown) == "number" and abCfg.Cooldown > 1.5 and abCfg.Cooldown) or nil
+            local cd = (primaryCfg and spec.CooldownKey and tonumber(primaryCfg[spec.CooldownKey])) or behCd or spec.Cooldown
+            local animMap = {}
+            local soundMap = {}
+            local animKeySet = {}
+            local soundKeySet = {}
+
+            for _, aid in ipairs(spec.AnimIds or {}) do
+                animMap[aid] = true
+            end
+            for _, sid in ipairs(spec.SoundIds or {}) do
+                soundMap[sid] = true
+            end
+            for _, ak in ipairs(spec.AnimKeys or {}) do
+                animKeySet[ak] = true
+                for _, c in ipairs(cfgList) do
+                    if type(c.Animations) == "table" then
+                        collectAssetIds(c.Animations[ak], animMap)
+                    end
+                end
+            end
+            for _, sk in ipairs(spec.SoundKeys or {}) do
+                soundKeySet[sk] = true
+                for _, c in ipairs(cfgList) do
+                    if type(c.Sounds) == "table" then
+                        collectAssetIds(c.Sounds[sk], soundMap)
+                    end
+                end
+            end
+
+            local minCd = (primaryCfg and spec.MinCooldownKey and tonumber(primaryCfg[spec.MinCooldownKey])) or spec.MinCooldown
+            local enragedCd = (primaryCfg and spec.EnragedCooldownKey and tonumber(primaryCfg[spec.EnragedCooldownKey])) or spec.EnragedCooldown
+
+            table.insert(resolved, {
+                Key = spec.Key,
+                Label = spec.Label or spec.Key,
+                Order = spec.Order,
+                Cooldown = cd,
+                MinCooldown = minCd,
+                EnragedCooldown = enragedCd,
+                CancelCooldown = spec.CancelCooldown,
+                EndUsesCancelCooldown = spec.EndUsesCancelCooldown,
+                NoResetWhileActive = spec.NoResetWhileActive,
+                ActiveAttr = spec.ActiveAttr,
+                ActiveAttrValues = spec.ActiveAttrValues,
+                ActiveTimeAttr = spec.ActiveTimeAttr,
+                ActiveSpeedMult = spec.ActiveSpeedMult,
+                ActiveAnimId = spec.ActiveAnimId,
+                ActiveInspire = spec.ActiveInspire,
+                StartOnAttr = spec.StartOnAttr,
+                StartOnInspire = spec.StartOnInspire,
+                SetsEnragedDuration = spec.SetsEnragedDuration,
+                WorkspaceActiveAttr = spec.WorkspaceActiveAttr,
+                ResetAllOnActive = spec.ResetAllOnActive,
+                NoCooldownOnEnd = spec.NoCooldownOnEnd,
+                Icon = icon,
+                AnimMap = animMap,
+                SoundMap = soundMap,
+                AnimKeys = animKeySet,
+                SoundKeys = soundKeySet,
+            })
+        end
+        return resolved, specialAnims, specialSounds, skinName
+    end
+
+    local function removeEspEntry(surv)
+        local st = tracked[surv]
+        if st then
+            if st.Billboard then
+                pcall(function()
+                    st.Billboard:Destroy()
+                end)
+            end
+            tracked[surv] = nil
+        end
+    end
+
+    local function ensureEspEntry(surv)
+        local role = getTrackedRole(surv)
+        if not role then
+            return nil
+        end
+        local st = tracked[surv]
+        if not st then
+            local specs, specialAnims, specialSounds, skinName = resolveSpecsForSurvivor(surv)
+            if not specs then
+                return nil
+            end
+            st = {
+                Role = role,
+                Specs = specs,
+                SpecialAnims = specialAnims,
+                SpecialSounds = specialSounds,
+                SkinName = skinName,
+                Cooldowns = {},
+                ActiveStates = {},
+                Slots = {},
+            }
+            tracked[surv] = st
+        else
+            st.Role = role
+            local curSkin = surv:GetAttribute("SkinName")
+            if not next(st.Specs) or curSkin ~= st.SkinName then
+                local specs, specialAnims, specialSounds, skinName = resolveSpecsForSurvivor(surv)
+                if specs then
+                    st.Specs = specs
+                    st.SpecialAnims = specialAnims
+                    st.SpecialSounds = specialSounds
+                    st.SkinName = skinName
+                end
+            end
+        end
+
+        local root = surv:FindFirstChild("HumanoidRootPart") or surv:FindFirstChild("Head")
+        if not root or not root:IsA("BasePart") then
+            return st
+        end
+
+        if st.Billboard and st.Billboard.Parent == espFolder and st.Billboard.Adornee == root then
+            return st
+        end
+        if st.Billboard then
+            pcall(function()
+                st.Billboard:Destroy()
+            end)
+            st.Billboard = nil
+            st.Slots = {}
+        end
+
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "AbilityEsp_" .. surv.Name
+        bb.Adornee = root
+        bb.Size = UDim2.fromOffset(300, 72)
+        bb.StudsOffsetWorldSpace = Vector3.new(0, 3.8, 0)
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = math.clamp(tonumber(Settings.AbilityEspMaxDistance) or 180, 25, 300)
+        bb.ResetOnSpawn = false
+        bb.Enabled = false
+
+        local container = Instance.new("Frame")
+        container.Name = "MainContainer"
+        container.AnchorPoint = Vector2.new(0.5, 0.5)
+        container.Position = UDim2.fromScale(0.5, 0.5)
+        container.Size = UDim2.fromScale(1, 1)
+        container.BackgroundTransparency = 1
+        container.Parent = bb
+
+        local uiScale = Instance.new("UIScale")
+        uiScale.Name = "DistanceScale"
+        uiScale.Scale = 1
+        uiScale.Parent = container
+
+        local layout = Instance.new("UIListLayout")
+        layout.FillDirection = Enum.FillDirection.Horizontal
+        layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        layout.VerticalAlignment = Enum.VerticalAlignment.Center
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        layout.Padding = UDim.new(0, 4)
+        layout.Parent = container
+
+        for _, spec in ipairs(st.Specs) do
+            local holder = Instance.new("Frame")
+            holder.Name = spec.Key
+            holder.LayoutOrder = spec.Order
+            holder.Size = UDim2.fromOffset(52, 52)
+            holder.BackgroundTransparency = 1
+            holder.Visible = false
+            holder.Parent = container
+
+            local frame = Instance.new("Frame")
+            frame.Name = "IconFrame"
+            frame.Size = UDim2.fromScale(1, 1)
+            frame.BackgroundColor3 = Color3.fromRGB(24, 26, 34)
+            frame.BackgroundTransparency = 0.35
+            frame.BorderSizePixel = 0
+            frame.Parent = holder
+
+            local corner = Instance.new("UICorner")
+            corner.CornerRadius = UDim.new(0, 10)
+            corner.Parent = frame
+
+            local stroke = Instance.new("UIStroke")
+            stroke.Name = "IconStroke"
+            stroke.Thickness = 1.3
+            stroke.Transparency = 0.2
+            stroke.Color = Color3.fromRGB(120, 125, 135)
+            stroke.Parent = frame
+
+            local img = Instance.new("ImageLabel")
+            img.Name = "IconImage"
+            img.Position = UDim2.fromOffset(2, 2)
+            img.Size = UDim2.new(1, -4, 1, -4)
+            img.BackgroundTransparency = 1
+            img.ScaleType = Enum.ScaleType.Stretch
+            img.Image = spec.Icon
+            img.ImageColor3 = Color3.fromRGB(255, 255, 255)
+            img.Parent = frame
+
+            local imgCorner = Instance.new("UICorner")
+            imgCorner.CornerRadius = UDim.new(0, 9)
+            imgCorner.Parent = img
+
+            local nameLabel = Instance.new("TextLabel")
+            nameLabel.Name = "NameLabel"
+            nameLabel.AnchorPoint = Vector2.new(0.5, 0)
+            nameLabel.Position = UDim2.new(0.5, 0, 0, -2)
+            nameLabel.Size = UDim2.new(1, 24, 0, 17)
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.Font = Enum.Font.GothamBold
+            nameLabel.TextScaled = false
+            nameLabel.TextSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28)
+            nameLabel.TextYAlignment = Enum.TextYAlignment.Top
+            nameLabel.TextColor3 = gwHud.colorToColor3(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
+            nameLabel.Text = spec.Label or spec.Key
+            nameLabel.ZIndex = 3
+            nameLabel.Parent = frame
+
+            local nameStroke = Instance.new("UIStroke")
+            nameStroke.Thickness = 1.8
+            nameStroke.Color = Color3.fromRGB(0, 0, 0)
+            nameStroke.Transparency = 0.05
+            nameStroke.Parent = nameLabel
+
+            local timer = Instance.new("TextLabel")
+            timer.Name = "Timer"
+            timer.AnchorPoint = Vector2.new(0.5, 1)
+            timer.Position = UDim2.new(0.5, 0, 1, -1)
+            timer.Size = UDim2.new(1, 6, 0, 16)
+            timer.BackgroundTransparency = 1
+            timer.Font = Enum.Font.GothamBold
+            timer.TextScaled = false
+            timer.TextSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32)
+            timer.TextYAlignment = Enum.TextYAlignment.Bottom
+            timer.TextColor3 = gwHud.colorToColor3(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
+            timer.Text = ""
+            timer.ZIndex = 3
+            timer.Parent = frame
+
+            local timerStroke = Instance.new("UIStroke")
+            timerStroke.Thickness = 1.6
+            timerStroke.Color = Color3.fromRGB(0, 0, 0)
+            timerStroke.Transparency = 0.05
+            timerStroke.Parent = timer
+
+            st.Slots[spec.Key] = {
+                Holder = holder,
+                Frame = frame,
+                Stroke = stroke,
+                Image = img,
+                NameLabel = nameLabel,
+                Timer = timer,
+            }
+        end
+
+        bb.Parent = espFolder
+        st.Billboard = bb
+        st.Container = container
+        st.Layout = layout
+        st.Scale = uiScale
+        return st
+    end
+
+    local function hasActiveRagingPaceVfx(model)
+        if not model then
+            return false
+        end
+        for _, desc in ipairs(model:GetDescendants()) do
+            if desc.Name == "RagingPace" then
+                if (desc:IsA("ParticleEmitter") or desc:IsA("Beam") or desc:IsA("Light") or desc:IsA("Trail")) and desc.Enabled then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    local function triggerAbilityCooldown(surv, spec, timeOffset, overrideCooldown)
+        local st = ensureEspEntry(surv)
+        if not st or not spec then
+            return
+        end
+        local now = os.clock()
+        local existing = st.Cooldowns[spec.Key]
+        if spec.NoResetWhileActive and existing and existing.Remaining > 0.5 then
+            return
+        end
+        local baseCd = tonumber(overrideCooldown) or spec.Cooldown
+        if not overrideCooldown and spec.EnragedCooldown and ((st.EnragedUntil and now <= st.EnragedUntil) or st.IsEnraged or hasActiveRagingPaceVfx(surv)) then
+            baseCd = spec.EnragedCooldown
+            st.EnragedUntil = nil
+            st.IsEnraged = false
+        end
+        if spec.SetsEnragedDuration then
+            st.EnragedUntil = now + spec.SetsEnragedDuration
+            st.EnragedStartedAt = now
+        end
+        if spec.Key == "Punch" then
+            st.GuestLastPunchAt = now
+        elseif spec.Key == "Observant" and not overrideCooldown then
+            st.NoliObsTeleportAt = now
+        end
+        local offset = math.clamp(tonumber(timeOffset) or 0, 0, math.max(baseCd - 0.5, 0))
+        if existing and not overrideCooldown and existing.Remaining > (existing.Duration - 1.5) then
+            return
+        end
+        st.Cooldowns[spec.Key] = {
+            Duration = baseCd,
+            Remaining = math.max(0, baseCd - offset),
+            StartedAt = now - offset,
+        }
+    end
+
+    local function findSpecByKey(st, key)
+        if not st or not st.Specs then
+            return nil
+        end
+        for _, spec in ipairs(st.Specs) do
+            if spec.Key == key then
+                return spec
+            end
+        end
+        return nil
+    end
+
+    local function isSixerInBloodHunt(killer, st, now)
+        if workspace:GetAttribute("BloodHuntActive") == true then
+            return true
+        end
+        if killer and killer:GetAttribute("BloodHuntActive") == true then
+            return true
+        end
+        local timer = killer and tonumber(killer:GetAttribute("BloodHuntTimer"))
+        if timer and timer > 0 then
+            return true
+        end
+        if st and st.LastBloodHuntAt and ((now or os.clock()) - st.LastBloodHuntAt) <= 2.5 then
+            return true
+        end
+        return false
+    end
+
+    local function resetAllSixerCooldowns()
+        local now = os.clock()
+        for killer, st in pairs(tracked) do
+            if st.Role == "killer" and killer.Parent == KillersFolder and findSpecByKey(st, "DemonicPursuit") then
+                if isSixerInBloodHunt(killer, st, now) then
+                    st.Cooldowns = {}
+                end
+            end
+        end
+    end
+
+    local function popUnexpiredCredit(list, now, maxAge)
+        if not list then
+            return false
+        end
+        while #list > 0 do
+            local ts = table.remove(list, 1)
+            if (now - ts) <= maxAge then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function reduceSixerCooldowns(killer, amount, source)
+        local st = tracked[killer]
+        if not st or not st.Cooldowns then
+            return
+        end
+        local now = os.clock()
+        st.OrbSoundCredits = st.OrbSoundCredits or {}
+        st.OrbTagCredits = st.OrbTagCredits or {}
+
+        -- Bidirectional token-pairing between BloodOrbCollect sound and <Username>BloodOrb removal:
+        -- prevents double-counting (-6s) in EITHER order while keeping simultaneous multi-orb pickups exact (-3s each)
+        if source == "sound" then
+            if popUnexpiredCredit(st.OrbTagCredits, now, 0.85) then
+                return
+            end
+            table.insert(st.OrbSoundCredits, now)
+        elseif source == "orb" then
+            if popUnexpiredCredit(st.OrbSoundCredits, now, 0.85) then
+                return
+            end
+            table.insert(st.OrbTagCredits, now)
+        end
+
+        local actor = getActorForCharacter(killer)
+        local cfgRed = type(actor) == "table" and type(actor.Config) == "table" and tonumber(actor.Config.BloodOrbCooldownReduction)
+        local reduction = tonumber(amount) or cfgRed or 3
+        for abKey, cd in pairs(st.Cooldowns) do
+            cd.Remaining = cd.Remaining - reduction
+            if cd.Remaining <= 0 then
+                st.Cooldowns[abKey] = nil
+            end
+        end
+    end
+
+    local function isBuildermanCurrentlyConstructing(surv, st)
+        if not surv then
+            return false
+        end
+        if st and st.BuildermanConstructingAt and (os.clock() - st.BuildermanConstructingAt) <= 1.8 then
+            return true
+        end
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                if tr.IsPlaying and tr.Animation then
+                    local aid = normalizeAssetId(tr.Animation.AnimationId)
+                    if aid == "135478644516351" or aid == "90772467802274" or aid == "114628603927215" then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    local function isSpecCurrentlyActive(surv, spec)
+        if spec.ActiveAttr then
+            local v = surv:GetAttribute(spec.ActiveAttr)
+            if spec.ActiveAttrValues then
+                if v ~= nil and spec.ActiveAttrValues[v] == true then
+                    return true
+                end
+            elseif v ~= nil and v ~= false then
+                return true
+            end
+        end
+        if spec.ActiveTimeAttr then
+            local v = tonumber(surv:GetAttribute(spec.ActiveTimeAttr))
+            if v and v > workspace:GetServerTimeNow() then
+                return true
+            end
+        end
+        if spec.ActiveSpeedMult then
+            local sm = surv:FindFirstChild("SpeedMultipliers")
+            if sm and sm:FindFirstChild(spec.ActiveSpeedMult) then
+                return true
+            end
+        end
+        if spec.WorkspaceActiveAttr then
+            local v = workspace:GetAttribute(spec.WorkspaceActiveAttr)
+            if v ~= nil and v ~= false then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function checkAnimTrackForEsp(surv, track)
+        if not surv or not track or not track.IsPlaying then
+            return
+        end
+        local st = ensureEspEntry(surv)
+        if not st then
+            return
+        end
+        local now = os.clock()
+        local anim = track.Animation
+        local animId = anim and normalizeAssetId(anim.AnimationId) or nil
+        local tName = (anim and anim.Name ~= "" and anim.Name) or track.Name
+
+        -- Builderman: remember when constructing so replacing an existing building doesn't fake a Killer-destroy cooldown
+        if animId == "135478644516351" or animId == "90772467802274" or animId == "114628603927215"
+            or tName == "ConstructStart" or tName == "ConstructLoop" or tName == "PutDown" then
+            st.BuildermanConstructingAt = now
+        end
+
+        -- Veeronica: remember manual graffiti wipe so self-removal isn't treated as Killer destruction
+        if animId == "98708147177657" or tName == "CanWipe" then
+            st.VeeronicaWipingAt = now
+        end
+
+        -- Sixer: Execution animation during Blood Hunt resets all cooldowns immediately
+        local execMap = st.SpecialAnims and st.SpecialAnims.Execution
+        if st.Role == "killer" and findSpecByKey(st, "DemonicPursuit")
+            and ((animId and execMap and execMap[animId]) or string.find(tName, "Execution", 1, true) ~= nil)
+            and isSixerInBloodHunt(surv, st, now) then
+            st.Cooldowns = {}
+        end
+
+        -- Slasher / Jason: basic M1 Slash exits Raging Pace Enraged state (supports skin overrides)
+        local slashExitMap = st.SpecialAnims and st.SpecialAnims.SlashExit
+        if (animId == "126830014841198" or (animId and slashExitMap and slashExitMap[animId]) or tName == "Slash" or tName == "EnragedSlash")
+            and st.EnragedUntil and now <= st.EnragedUntil
+            and (not st.EnragedStartedAt or (now - st.EnragedStartedAt) >= 0.25) then
+            st.EnragedUntil = nil
+            st.IsEnraged = false
+        end
+
+        -- Azure Grab: track windup vs shot so cancelling starts 5s cooldown
+        local grabWindupMap = st.SpecialAnims and st.SpecialAnims.GrabWindup
+        local grabShootMap = st.SpecialAnims and st.SpecialAnims.GrabShoot
+        if animId == "130164726362915" or animId == "106779785928420" or (animId and grabWindupMap and grabWindupMap[animId]) or tName == "GrabWindup" or tName == "GrabWindupIdle" then
+            st.AzureGrabAiming = true
+        elseif animId == "136579150929627" or (animId and grabShootMap and grabShootMap[animId]) or tName == "GrabShoot" then
+            st.AzureGrabShotAt = now
+            st.AzureGrabAiming = false
+        end
+
+        -- Stalker Wall Grab: WallDrop / CeilingToGround = cancel (5s), WallLanded = full slam (20s)
+        if animId == "84489559656698" or animId == "116215454564108" or tName == "WallDrop" or tName == "CeilingToGround" then
+            local wgSpec = findSpecByKey(st, "WallGrab")
+            if wgSpec then
+                triggerAbilityCooldown(surv, wgSpec, track.TimePosition, wgSpec.CancelCooldown or 5)
+            end
+            return
+        end
+
+        for _, spec in ipairs(st.Specs) do
+            if (animId and spec.AnimMap[animId]) or (tName ~= "" and spec.AnimKeys[tName]) then
+                if not isSpecCurrentlyActive(surv, spec) then
+                    triggerAbilityCooldown(surv, spec, track.TimePosition)
+                end
+                break
+            end
+        end
+    end
+
+    local function checkSoundForEsp(surv, sound)
+        if not surv or not sound or not sound:IsA("Sound") or not sound.IsPlaying or sound.TimePosition > 2.5 then
+            return
+        end
+        local st = ensureEspEntry(surv)
+        if not st then
+            return
+        end
+        local now = os.clock()
+        local sid = normalizeAssetId(sound.SoundId)
+        local sName = sound.Name
+
+        -- Guest 1337: successful Basic Attack Block resets Punch cooldown immediately (supports skin overrides)
+        local blockSuccessMap = st.SpecialSounds and st.SpecialSounds.BlockSuccess
+        if sid == "132298811847315" or (sid and blockSuccessMap and blockSuccessMap[sid]) or sName == "BlockSuccess" then
+            if not st.GuestLastPunchAt or (now - st.GuestLastPunchAt) > 0.6 then
+                st.Cooldowns["Punch"] = nil
+            end
+            return
+        end
+
+        -- Noli Observant cancel (ObservantOff) = 15s cooldown (teleport = 30s)
+        local obsOffMap = st.SpecialSounds and st.SpecialSounds.ObservantOff
+        if sid == "9125639499" or (sid and obsOffMap and obsOffMap[sid]) or sName == "ObservantOff" then
+            local obsSpec = findSpecByKey(st, "Observant")
+            if obsSpec and (not st.NoliObsTeleportAt or (now - st.NoliObsTeleportAt) > 1.5) then
+                triggerAbilityCooldown(surv, obsSpec, sound.TimePosition, obsSpec.CancelCooldown or 15)
+            end
+            return
+        end
+
+        -- Sixer: collecting a Blood Orb reduces active cooldowns by 3s (dedupe Played+IsPlaying on same Sound instance)
+        local orbSndMap = st.SpecialSounds and st.SpecialSounds.BloodOrbCollect
+        if sid == "7837536770" or (sid and orbSndMap and orbSndMap[sid]) or sName == "BloodOrbCollect" then
+            local prevAt = tonumber(sound:GetAttribute("__FT_OrbCountedAt"))
+            if not prevAt or (now - prevAt) > 0.25 then
+                sound:SetAttribute("__FT_OrbCountedAt", now)
+                reduceSixerCooldowns(surv, nil, "sound")
+            end
+            return
+        end
+
+        -- Builderman: ignore destroy sounds while Builderman is constructing/replacing his own building
+        if (sid == "132848141808467" or sid == "81512446503819" or sName == "SentryDestroyed" or sName == "DispenserDestroyed")
+            and isBuildermanCurrentlyConstructing(surv, st) then
+            return
+        end
+
+        -- Azure Grab: track shot vs GrabEnd (22s if shot, 5s if cancelled)
+        local grabShootSnd = st.SpecialSounds and st.SpecialSounds.GrabShoot
+        local grabEndSnd = st.SpecialSounds and st.SpecialSounds.GrabEnd
+        if sid == "114197340546482" or (sid and grabShootSnd and grabShootSnd[sid]) or sName == "GrabShoot" then
+            st.AzureGrabShotAt = now
+            st.AzureGrabAiming = false
+        elseif sid == "97568182472477" or (sid and grabEndSnd and grabEndSnd[sid]) or sName == "GrabEnd" then
+            local grabSpec = findSpecByKey(st, "Grab")
+            if grabSpec then
+                local wasShot = st.AzureGrabShotAt ~= nil and (now - st.AzureGrabShotAt) <= 10
+                st.AzureGrabShotAt = nil
+                st.AzureGrabAiming = false
+                triggerAbilityCooldown(surv, grabSpec, sound.TimePosition, if wasShot then grabSpec.Cooldown else (grabSpec.CancelCooldown or 5))
+            end
+            return
+        end
+
+        -- Veeronica Vandalism: destroyed Graffiti puts Vandalism on 10s cooldown
+        if sid == "75290070142856" or sid == "154146535" or sName == "SprayDestroyed" or sName == "VandalismZoneDestroyed" then
+            local vandSpec = findSpecByKey(st, "Vandalism")
+            if vandSpec then
+                triggerAbilityCooldown(surv, vandSpec, sound.TimePosition, 10)
+            end
+            return
+        end
+
+        for _, spec in ipairs(st.Specs) do
+            if (sid and spec.SoundMap[sid]) or spec.SoundKeys[sName] then
+                if not isSpecCurrentlyActive(surv, spec) then
+                    triggerAbilityCooldown(surv, spec, sound.TimePosition)
+                end
+                break
+            end
+        end
+    end
+
+    local function wireEspAnimator(surv, animator)
+        if not surv or not animator or not animator:IsA("Animator") then
+            return
+        end
+        if animator:GetAttribute("__FT_EspAnimGen") == executionGeneration then
+            return
+        end
+        animator:SetAttribute("__FT_EspAnimGen", executionGeneration)
+        ToolkitState.connect(animator.AnimationPlayed, function(track)
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded or Settings.AbilityEspEnabled == false then
+                return
+            end
+            checkAnimTrackForEsp(surv, track)
+        end)
+        for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+            checkAnimTrackForEsp(surv, tr)
+        end
+    end
+
+    local function wireEspSound(sound)
+        if not sound or not sound:IsA("Sound") or sound:GetAttribute("__FT_EspSoundGen") == executionGeneration then
+            return
+        end
+        sound:SetAttribute("__FT_EspSoundGen", executionGeneration)
+        local function onSound()
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded or Settings.AbilityEspEnabled == false then
+                return
+            end
+            local surv = findParentTrackedModel(sound)
+            if surv then
+                checkSoundForEsp(surv, sound)
+            end
+        end
+        ToolkitState.connect(sound.Played, onSound)
+        ToolkitState.connect(sound:GetPropertyChangedSignal("IsPlaying"), onSound)
+        if sound.IsPlaying then
+            onSound()
+        end
+    end
+
+    local function syncNoobSlateskinState(surv)
+        local st = tracked[surv]
+        if not st then
+            return
+        end
+        local slateSpec = findSpecByKey(st, "SlateskinPotion")
+        if not slateSpec then
+            return
+        end
+        local isSlateActive = surv:GetAttribute("FootstepOverride") == "SlateskinFootsteps"
+        if not isSlateActive then
+            for _, desc in ipairs(surv:GetDescendants()) do
+                if desc:IsA("Sound") and desc.IsPlaying and normalizeAssetId(desc.SoundId) == "83151166587315" then
+                    isSlateActive = true
+                    break
+                end
+            end
+        end
+        if isSlateActive then
+            st.SlateskinWasActive = true
+            st.Cooldowns["SlateskinPotion"] = nil
+        elseif st.SlateskinWasActive then
+            st.SlateskinWasActive = false
+            triggerAbilityCooldown(surv, slateSpec, 0)
+        end
+    end
+
+    -- Sync state-based abilities (start-triggered: Shield, Inspire; end-triggered: VoidRush, WalkspeedOverride, Crouch, Tripwire, SecondSkin, Sk8, Observant, BloodHunt reset, Azure Grab cancel)
+    local function syncActiveStateAbilities(surv, st, now, activeInspireSources)
+        if not st or not st.Specs then
+            return
+        end
+        st.ActiveStates = st.ActiveStates or {}
+        st.StartStates = st.StartStates or {}
+
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        local playingAnimIds = nil
+        local function getPlayingAnimIds()
+            if playingAnimIds then
+                return playingAnimIds
+            end
+            playingAnimIds = {}
+            if animator then
+                for _, tr in ipairs(animator:GetPlayingAnimationTracks()) do
+                    if tr.IsPlaying and tr.Animation then
+                        local aid = normalizeAssetId(tr.Animation.AnimationId)
+                        if aid then
+                            playingAnimIds[aid] = true
+                        end
+                    end
+                end
+            end
+            return playingAnimIds
+        end
+
+        -- Slasher / Jason: VFX backup for RagingPace (works across all 62+ skins even if EnragedStart anim/sound is custom)
+        local rpSpec = findSpecByKey(st, "RagingPace")
+        if rpSpec then
+            local vfxOn = hasActiveRagingPaceVfx(surv)
+            if vfxOn then
+                if not st.RagingPaceVfxActive then
+                    st.RagingPaceVfxActive = true
+                    triggerAbilityCooldown(surv, rpSpec, 0)
+                end
+                st.IsEnraged = true
+                st.EnragedUntil = math.max(st.EnragedUntil or 0, now + 0.6)
+            elseif st.RagingPaceVfxActive then
+                st.RagingPaceVfxActive = false
+                st.IsEnraged = false
+            end
+        end
+
+        -- Sixer Blood Hunt live state & timer jump detection (+15s on kill resets all cooldowns)
+        if st.Role == "killer" and findSpecByKey(st, "DemonicPursuit") then
+            local bhTimer = tonumber(surv:GetAttribute("BloodHuntTimer"))
+            local bhDur = tonumber(surv:GetAttribute("BloodHuntDuration"))
+            local bhNow = workspace:GetAttribute("BloodHuntActive") == true
+                or surv:GetAttribute("BloodHuntActive") == true
+                or (bhTimer ~= nil and bhTimer > 0)
+            if bhNow then
+                st.LastBloodHuntAt = now
+                if bhTimer and st.LastBloodHuntTimer and (bhTimer - st.LastBloodHuntTimer) > 1.5 then
+                    st.Cooldowns = {}
+                elseif bhDur and st.LastBloodHuntDur and (bhDur - st.LastBloodHuntDur) > 1.5 then
+                    st.Cooldowns = {}
+                end
+            end
+            st.LastBloodHuntTimer = bhTimer
+            st.LastBloodHuntDur = bhDur
+        end
+
+        -- Sixer Blood Hunt kill detection: if a survivor's health hits 0 during Blood Hunt, reset all Sixer cooldowns
+        if st.Role == "survivor" and hum then
+            if hum.Health <= 0 then
+                if not st.CountedDeadForBloodHunt then
+                    st.CountedDeadForBloodHunt = true
+                    resetAllSixerCooldowns()
+                end
+            else
+                st.CountedDeadForBloodHunt = false
+            end
+        end
+
+        -- Azure Grab aim-cancel fallback: if GrabWindup/GrabWindupIdle stops without GrabShoot, start 5s cancel cooldown
+        if st.AzureGrabAiming then
+            local anims = getPlayingAnimIds()
+            local grabWindupMap = st.SpecialAnims and st.SpecialAnims.GrabWindup
+            local stillAiming = anims["130164726362915"] or anims["106779785928420"]
+            if not stillAiming and grabWindupMap then
+                for aid in pairs(grabWindupMap) do
+                    if anims[aid] then
+                        stillAiming = true
+                        break
+                    end
+                end
+            end
+            if not stillAiming then
+                st.AzureGrabAiming = false
+                local wasShot = st.AzureGrabShotAt ~= nil and (now - st.AzureGrabShotAt) <= 1.5
+                if not wasShot and not st.Cooldowns["Grab"] then
+                    local grabSpec = findSpecByKey(st, "Grab")
+                    if grabSpec then
+                        triggerAbilityCooldown(surv, grabSpec, 0, grabSpec.CancelCooldown or 5)
+                    end
+                end
+            end
+        end
+
+        for _, spec in ipairs(st.Specs) do
+            -- Start-triggered state watches (Dusekkar Shield, Helperbot Inspire)
+            if spec.StartOnAttr then
+                local v = surv:GetAttribute(spec.StartOnAttr)
+                local activeNow = (v ~= nil and v ~= false)
+                if activeNow and not st.StartStates[spec.Key] then
+                    st.StartStates[spec.Key] = true
+                    triggerAbilityCooldown(surv, spec, 0)
+                elseif not activeNow then
+                    st.StartStates[spec.Key] = nil
+                end
+            end
+            if spec.StartOnInspire then
+                local activeNow = activeInspireSources ~= nil and activeInspireSources[surv] == true
+                if activeNow and not st.StartStates[spec.Key] then
+                    st.StartStates[spec.Key] = true
+                    triggerAbilityCooldown(surv, spec, 0)
+                elseif not activeNow then
+                    st.StartStates[spec.Key] = nil
+                end
+            end
+
+            -- End-triggered / reset state watches
+            local hasStateRule = spec.ActiveAttr ~= nil
+                or spec.ActiveTimeAttr ~= nil
+                or spec.ActiveSpeedMult ~= nil
+                or spec.ActiveAnimId ~= nil
+                or spec.ActiveInspire == true
+                or spec.WorkspaceActiveAttr ~= nil
+
+            if hasStateRule then
+                local isActive = isSpecCurrentlyActive(surv, spec)
+                if not isActive and spec.ActiveInspire and activeInspireSources and activeInspireSources[surv] then
+                    isActive = true
+                end
+                if not isActive and spec.ActiveAnimId and animator then
+                    local anims = getPlayingAnimIds()
+                    if anims[spec.ActiveAnimId] then
+                        isActive = true
+                    elseif spec.Key == "Observant" and st.SpecialAnims and st.SpecialAnims.ObservantLoop then
+                        for aid in pairs(st.SpecialAnims.ObservantLoop) do
+                            if anims[aid] then
+                                isActive = true
+                                break
+                            end
+                        end
+                    end
+                end
+
+                local startedAt = st.ActiveStates[spec.Key]
+                if isActive then
+                    if not startedAt then
+                        st.ActiveStates[spec.Key] = now
+                        if spec.ResetAllOnActive then
+                            st.Cooldowns = {}
+                        end
+                    end
+                    st.Cooldowns[spec.Key] = nil
+                elseif startedAt then
+                    st.ActiveStates[spec.Key] = nil
+                    if not spec.NoCooldownOnEnd then
+                        if spec.EndUsesCancelCooldown then
+                            -- e.g. Noli Observant loop stopped: only apply 15s cancel if he didn't just teleport (30s)
+                            if not st.NoliObsTeleportAt or (now - st.NoliObsTeleportAt) > 1.5 then
+                                triggerAbilityCooldown(surv, spec, 0, spec.CancelCooldown or spec.Cooldown)
+                            end
+                        else
+                            local overrideCd = nil
+                            if spec.MinCooldown then
+                                local elapsed = math.max(0, now - startedAt)
+                                overrideCd = math.clamp(spec.Cooldown - elapsed, spec.MinCooldown, spec.Cooldown)
+                            end
+                            triggerAbilityCooldown(surv, spec, 0, overrideCd)
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- Helper: find nearest tracked actor having a given ability key
+    local function findNearestTrackedWithAbility(abilityKey, pos, maxDist)
+        local bestSurv, bestSpec, bestDist = nil, nil, maxDist or 1000
+        for surv, st in pairs(tracked) do
+            local spec = findSpecByKey(st, abilityKey)
+            if spec then
+                local root = surv:FindFirstChild("HumanoidRootPart") or surv:FindFirstChild("Head")
+                if not pos or not root or not root:IsA("BasePart") then
+                    if not bestSurv then
+                        bestSurv, bestSpec = surv, spec
+                    end
+                else
+                    local d = (root.Position - pos).Magnitude
+                    if d <= bestDist then
+                        bestDist = d
+                        bestSurv, bestSpec = surv, spec
+                    end
+                end
+            end
+        end
+        return bestSurv, bestSpec
+    end
+
+    -- World sound watcher for projectile / boulder / graffiti / blood orb / golem sounds played outside character models
+    local WORLD_SOUND_RULES = {
+        -- Stalker Telekinesis boulder impact / crash (18s cooldown starts on impact)
+        ["92307273051031"] = { Ability = "Telekinesis", MaxDist = 300 },
+        -- Noli Nova detonation / shatter / defuse
+        ["90768093259753"] = { Ability = "Nova", MaxDist = 260 },
+        ["135436309"] = { Ability = "Nova", MaxDist = 260 },
+        ["9117341652"] = { Ability = "Nova", MaxDist = 260 },
+        -- Nosferatu Hunter's Feast (Bats) hit / miss / ground detonate
+        ["104388455240670"] = { Ability = "Bats", MaxDist = 260 },
+        ["105672084180163"] = { Ability = "Bats", MaxDist = 260 },
+        -- Azure Golem abilities (Blooming 7s & Unearthing 16s)
+        ["139316396351592"] = { Ability = "GolemShockwave", MaxDist = 220 },
+        ["120874226102758"] = { Ability = "GolemShockwave", MaxDist = 220 },
+        ["88448737717297"] = { Ability = "GolemFissure", MaxDist = 220 },
+        ["114322994105086"] = { Ability = "GolemFissure", MaxDist = 220 },
+        -- Veeronica Graffiti destroyed by Killer (10s Vandalism cooldown)
+        ["154146535"] = { Ability = "Vandalism", Cooldown = 10, MaxDist = 500 },
+        ["75290070142856"] = { Ability = "Vandalism", Cooldown = 10, MaxDist = 500 },
+        -- Sixer Blood Orb collected (-3s to active cooldowns)
+        ["7837536770"] = { SixerOrb = true, MaxDist = 40 },
+    }
+
+    local function getWorldPosition(inst)
+        local cur = inst
+        while cur and cur ~= workspace do
+            if cur:IsA("BasePart") then
+                return cur.Position
+            elseif cur:IsA("Attachment") then
+                return cur.WorldPosition
+            elseif cur:IsA("Model") then
+                local pp = cur.PrimaryPart or cur:FindFirstChildWhichIsA("BasePart")
+                if pp then
+                    return pp.Position
+                end
+            end
+            cur = cur.Parent
+        end
+        return nil
+    end
+
+    local function wireWorldEspSound(sound)
+        if not sound or not sound:IsA("Sound") then
+            return
+        end
+        local sid = normalizeAssetId(sound.SoundId)
+        local rule = sid and WORLD_SOUND_RULES[sid] or nil
+        if not rule then
+            return
+        end
+        if findParentTrackedModel(sound) then
+            return
+        end
+        if sound:GetAttribute("__FT_EspWorldSndGen") == executionGeneration then
+            return
+        end
+        sound:SetAttribute("__FT_EspWorldSndGen", executionGeneration)
+
+        local function onWorldSound()
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded or Settings.AbilityEspEnabled == false then
+                return
+            end
+            if not sound.IsPlaying or sound.TimePosition > 2.5 then
+                return
+            end
+            local pos = getWorldPosition(sound)
+            if rule.SixerOrb then
+                local now = os.clock()
+                local prevAt = tonumber(sound:GetAttribute("__FT_OrbCountedAt"))
+                if not prevAt or (now - prevAt) > 0.25 then
+                    sound:SetAttribute("__FT_OrbCountedAt", now)
+                    local sixer = findNearestTrackedWithAbility("DemonicPursuit", pos, rule.MaxDist)
+                    if sixer then
+                        reduceSixerCooldowns(sixer, nil, "sound")
+                    end
+                end
+                return
+            end
+            local surv, spec = findNearestTrackedWithAbility(rule.Ability, pos, rule.MaxDist)
+            if surv and spec and not isSpecCurrentlyActive(surv, spec) then
+                triggerAbilityCooldown(surv, spec, sound.TimePosition, rule.Cooldown)
+            end
+        end
+
+        ToolkitState.connect(sound.Played, onWorldSound)
+        ToolkitState.connect(sound:GetPropertyChangedSignal("IsPlaying"), onWorldSound)
+        if sound.IsPlaying then
+            onWorldSound()
+        end
+    end
+
+    ToolkitState.connect(workspace.DescendantAdded, function(desc)
+        if desc:IsA("Sound") then
+            wireWorldEspSound(desc)
+        end
+    end)
+
+    -- Builderman Sentry/Dispenser: cooldown (35s / 30s) starts ONLY when a finished building is destroyed by the Killer (not while replacing/building a 2nd one)
+    local function findBuildermanByOwnerName(ownerName)
+        if type(ownerName) ~= "string" or ownerName == "" then
+            return nil
+        end
+        for surv, st in pairs(tracked) do
+            if st.Role == "survivor" and (surv.Name == "Builderman" or findSpecByKey(st, "Sentry") ~= nil) then
+                if surv:GetAttribute("Username") == ownerName then
+                    return surv, st
+                end
+                local plr = Players:GetPlayerFromCharacter(surv)
+                if plr and plr.Name == ownerName then
+                    return surv, st
+                end
+            end
+        end
+        return nil, nil
+    end
+
+    local function hookBuildermanConstruct(construct)
+        if not construct or construct:GetAttribute("__FT_EspConstructGen") == executionGeneration then
+            return
+        end
+        construct:SetAttribute("__FT_EspConstructGen", executionGeneration)
+        local function checkDestroyed()
+            if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                return
+            end
+            if construct:GetAttribute("Destroyed") ~= true then
+                return
+            end
+            -- Only constructed buildings destroyed by the Killer start cooldown (ignore mid-build cancel or self-replace)
+            if construct:GetAttribute("Constructed") ~= true then
+                return
+            end
+            local ownerName = construct:GetAttribute("OwnerName")
+            local surv, st = findBuildermanByOwnerName(ownerName)
+            if not surv or not st then
+                return
+            end
+            if isBuildermanCurrentlyConstructing(surv, st) then
+                return
+            end
+            local key = if string.find(construct.Name, "Sentry", 1, true)
+                then "Sentry"
+                elseif string.find(construct.Name, "Dispenser", 1, true) then "Dispenser"
+                else nil
+            if key then
+                local spec = findSpecByKey(st, key)
+                if spec then
+                    triggerAbilityCooldown(surv, spec, 0)
+                end
+            end
+        end
+        ToolkitState.connect(construct:GetAttributeChangedSignal("Destroyed"), checkDestroyed)
+    end
+
+    for _, construct in ipairs(CollectionService:GetTagged("SurvivorConstruct")) do
+        hookBuildermanConstruct(construct)
+    end
+    ToolkitState.connect(CollectionService:GetInstanceAddedSignal("SurvivorConstruct"), function(construct)
+        hookBuildermanConstruct(construct)
+    end)
+
+    local hookedOwnerTags = {}
+    local function getOwnerUsername(model)
+        local attr = model:GetAttribute("Username")
+        if type(attr) == "string" and attr ~= "" then
+            return attr
+        end
+        local plr = Players:GetPlayerFromCharacter(model)
+        return plr and plr.Name or nil
+    end
+
+    local function findTrackedByOwner(ownerName, abilityKey)
+        for model, st in pairs(tracked) do
+            if findSpecByKey(st, abilityKey) and getOwnerUsername(model) == ownerName then
+                return model, st
+            end
+        end
+        return nil, nil
+    end
+
+    local function hookSurvivorForEsp(surv)
+        local role = getTrackedRole(surv)
+        if not role then
+            return
+        end
+        local st = ensureEspEntry(surv)
+        local ownerName = getOwnerUsername(surv)
+
+        -- Veeronica Graffiti destruction watcher (CollectionService tag "<Username>VeeGraffiti")
+        if ownerName and st and findSpecByKey(st, "Vandalism") then
+            local tag = ownerName .. "VeeGraffiti"
+            if not hookedOwnerTags[tag] then
+                hookedOwnerTags[tag] = true
+                ToolkitState.connect(CollectionService:GetInstanceRemovedSignal(tag), function()
+                    if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                        return
+                    end
+                    local curSurv, curSt = findTrackedByOwner(ownerName, "Vandalism")
+                    if not curSurv or not curSt or curSurv.Parent ~= SurvivorsFolder then
+                        return
+                    end
+                    local hum = curSurv:FindFirstChildOfClass("Humanoid")
+                    if not hum or hum.Health <= 0 then
+                        return
+                    end
+                    -- Skip if Veeronica wiped her own Graffiti
+                    if curSt.VeeronicaWipingAt and (os.clock() - curSt.VeeronicaWipingAt) <= 1.8 then
+                        return
+                    end
+                    local vandSpec = findSpecByKey(curSt, "Vandalism")
+                    if vandSpec then
+                        triggerAbilityCooldown(curSurv, vandSpec, 0, 10)
+                    end
+                end)
+            end
+        end
+
+        -- Sixer Blood Orb collection watcher (CollectionService tag "<Username>BloodOrb")
+        if ownerName and st and findSpecByKey(st, "DemonicPursuit") then
+            local orbTag = ownerName .. "BloodOrb"
+            if not hookedOwnerTags[orbTag] then
+                hookedOwnerTags[orbTag] = true
+                local orbSpawnTimes = setmetatable({}, { __mode = "k" })
+                for _, existingOrb in ipairs(CollectionService:GetTagged(orbTag)) do
+                    orbSpawnTimes[existingOrb] = os.clock()
+                end
+                ToolkitState.connect(CollectionService:GetInstanceAddedSignal(orbTag), function(orb)
+                    orbSpawnTimes[orb] = os.clock()
+                end)
+                ToolkitState.connect(CollectionService:GetInstanceRemovedSignal(orbTag), function(orb)
+                    local spawnedAt = orbSpawnTimes[orb]
+                    orbSpawnTimes[orb] = nil
+                    if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                        return
+                    end
+                    local curKiller = findTrackedByOwner(ownerName, "DemonicPursuit")
+                    if not curKiller or curKiller.Parent ~= KillersFolder then
+                        return
+                    end
+                    -- Ignore natural 90s orb expiration
+                    if spawnedAt and (os.clock() - spawnedAt) >= 88 then
+                        return
+                    end
+                    local root = curKiller:FindFirstChild("HumanoidRootPart") or curKiller:FindFirstChild("Head")
+                    local orbPos = getWorldPosition(orb)
+                    -- BloodOrbAttractRange is 25 studs (on Survivor clients orbs delocalize so they vanish up to ~30 studs from Sixer)
+                    if root and root:IsA("BasePart") and (not orbPos or (root.Position - orbPos).Magnitude <= 34) then
+                        reduceSixerCooldowns(curKiller, nil, "orb")
+                    end
+                end)
+            end
+        end
+
+        if role == "survivor" then
+            if surv:GetAttribute("__FT_EspSlateAttrGen") ~= executionGeneration then
+                surv:SetAttribute("__FT_EspSlateAttrGen", executionGeneration)
+                ToolkitState.connect(surv:GetAttributeChangedSignal("FootstepOverride"), function()
+                    if genv.__ForsakenToolkitGeneration == executionGeneration and not Library.Unloaded then
+                        syncNoobSlateskinState(surv)
+                    end
+                end)
+                -- Guest 1337 successful Basic Attack Block grants +10 Overheal and resets Punch cooldown to 0
+                if st and findSpecByKey(st, "Punch") then
+                    st.LastOverheal = tonumber(surv:GetAttribute("Overheal")) or 0
+                    ToolkitState.connect(surv:GetAttributeChangedSignal("Overheal"), function()
+                        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+                            return
+                        end
+                        local curSt = tracked[surv]
+                        if not curSt then
+                            return
+                        end
+                        local nextOh = tonumber(surv:GetAttribute("Overheal")) or 0
+                        if nextOh > (curSt.LastOverheal or 0) and (not curSt.GuestLastPunchAt or (os.clock() - curSt.GuestLastPunchAt) > 1.0) then
+                            curSt.Cooldowns["Punch"] = nil
+                        end
+                        curSt.LastOverheal = nextOh
+                    end)
+                end
+            end
+            syncNoobSlateskinState(surv)
+        end
+        local hum = surv:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            wireEspAnimator(surv, animator)
+        end
+        for _, desc in ipairs(surv:GetDescendants()) do
+            if desc:IsA("Sound") then
+                wireEspSound(desc)
+            end
+        end
+    end
+
+    for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+        hookSurvivorForEsp(surv)
+    end
+    for _, killer in ipairs(KillersFolder:GetChildren()) do
+        hookSurvivorForEsp(killer)
+    end
+    ToolkitState.connect(SurvivorsFolder.ChildAdded, function(child)
+        hookSurvivorForEsp(child)
+    end)
+    ToolkitState.connect(SurvivorsFolder.ChildRemoved, function(child)
+        resetAllSixerCooldowns()
+        removeEspEntry(child)
+    end)
+    ToolkitState.connect(SurvivorsFolder.DescendantAdded, function(desc)
+        if desc:IsA("Animator") then
+            local surv = findParentTrackedModel(desc)
+            if surv then
+                wireEspAnimator(surv, desc)
+            end
+        elseif desc:IsA("Sound") then
+            wireEspSound(desc)
+        end
+    end)
+    ToolkitState.connect(KillersFolder.ChildAdded, function(child)
+        hookSurvivorForEsp(child)
+    end)
+    ToolkitState.connect(KillersFolder.ChildRemoved, function(child)
+        removeEspEntry(child)
+    end)
+    ToolkitState.connect(KillersFolder.DescendantAdded, function(desc)
+        if desc:IsA("Animator") then
+            local killer = findParentTrackedModel(desc)
+            if killer then
+                wireEspAnimator(killer, desc)
+            end
+        elseif desc:IsA("Sound") then
+            wireEspSound(desc)
+        end
+    end)
+
+    local lastTickTime = os.clock()
+    local function updateAllEsp(stepTime)
+        local now = os.clock()
+        local dt = if stepTime then math.clamp(now - lastTickTime, 0, 0.25) else 0
+        if stepTime then
+            lastTickTime = now
+        end
+
+        -- Always advance active cooldowns, sync end-triggered ability states, and apply Helperbot Inspire Haste (Survivors only)
+        if dt > 0 then
+            local inspireZones = collectActiveInspireZones()
+            local activeInspireSources = {}
+            for _, zone in ipairs(inspireZones) do
+                if zone.Source then
+                    activeInspireSources[zone.Source] = true
+                end
+            end
+            for surv, st in pairs(tracked) do
+                local role = getTrackedRole(surv)
+                if not role then
+                    removeEspEntry(surv)
+                else
+                    st.Role = role
+                    syncActiveStateAbilities(surv, st, now, activeInspireSources)
+                    if role == "survivor" then
+                        syncNoobSlateskinState(surv)
+                    end
+                    local hasHaste = false
+                    local hasteSpeed = 1.0
+                    if role == "survivor" then
+                        local hum = surv:FindFirstChildOfClass("Humanoid")
+                        local root = surv:FindFirstChild("HumanoidRootPart") or surv:FindFirstChild("Head")
+                        if hum and hum.Health > 0 and root and root:IsA("BasePart") then
+                            for _, zone in ipairs(inspireZones) do
+                                if surv ~= zone.Source and (root.Position - zone.Position).Magnitude <= zone.Radius then
+                                    local prevActive = st.HasteUntil ~= nil and now < st.HasteUntil
+                                    st.HasteUntil = now + zone.Duration
+                                    st.HasteLevel = if prevActive then math.max(st.HasteLevel or 5, zone.Level) else zone.Level
+                                end
+                            end
+                        end
+
+                        hasHaste = st.HasteUntil ~= nil and now < st.HasteUntil
+                        if not hasHaste then
+                            st.HasteUntil = nil
+                            st.HasteLevel = nil
+                        end
+                        local classMult = if isSupportSurvivor(surv) then 0.5 else 1.0
+                        hasteSpeed = if hasHaste then (1 + 0.1 * (st.HasteLevel or 5) * classMult) else 1.0
+                    else
+                        st.HasteUntil = nil
+                        st.HasteLevel = nil
+                    end
+
+                    for abKey, cd in pairs(st.Cooldowns) do
+                        local speedMult = if (hasHaste and abKey ~= "Inspiration") then hasteSpeed else 1.0
+                        cd.Remaining = cd.Remaining - dt * speedMult
+                        if cd.Remaining <= 0 then
+                            st.Cooldowns[abKey] = nil
+                        end
+                    end
+                end
+            end
+        end
+
+        local enabled = Settings.AbilityEspEnabled ~= false
+        if not enabled then
+            for surv, st in pairs(tracked) do
+                if st.Billboard then
+                    st.Billboard.Enabled = false
+                end
+            end
+            return
+        end
+
+        local showSurvivors = Settings.AbilityEspShowSurvivors ~= false
+        local showKillers = Settings.AbilityEspShowKillers ~= false
+        local cooldownOnly = Settings.AbilityEspCooldownOnly ~= false
+        local showTimer = Settings.AbilityEspShowTimer ~= false
+        local showName = Settings.AbilityEspShowName ~= false
+        local hideSelf = Settings.AbilityEspHideSelf ~= false
+        local iconSize = math.clamp(math.round(tonumber(Settings.AbilityEspIconSize) or 52), 24, 120)
+        local heightOffset = math.clamp(tonumber(Settings.AbilityEspHeightOffset) or 3.8, -1, 10)
+        local maxDist = math.clamp(math.round(tonumber(Settings.AbilityEspMaxDistance) or 180), 25, 300)
+        local timerSize = math.clamp(math.round(tonumber(Settings.AbilityEspTimerSize) or 11), 6, 32)
+        local timerColor = gwHud.colorToColor3(Settings.AbilityEspTimerColor, { R = 255, G = 224, B = 90 })
+        local nameSize = math.clamp(math.round(tonumber(Settings.AbilityEspNameSize) or 13), 6, 28)
+        local nameColor = gwHud.colorToColor3(Settings.AbilityEspNameColor, { R = 115, G = 235, B = 255 })
+
+        local myChar = LocalPlayer.Character
+        local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
+        local cam = workspace.CurrentCamera
+        local camPos = if cam then cam.CFrame.Position else nil
+
+        for surv, st in pairs(tracked) do
+            local role = getTrackedRole(surv)
+            if not role then
+                removeEspEntry(surv)
+            else
+                local roleVisible = if role == "killer" then showKillers else showSurvivors
+                local hum = surv:FindFirstChildOfClass("Humanoid")
+                local bb = st.Billboard
+                local root = bb and bb.Adornee
+                if not roleVisible or not hum or hum.Health <= 0 or (hideSelf and surv == myChar) or not root or not root:IsA("BasePart") then
+                    if bb then
+                        bb.Enabled = false
+                    end
+                else
+                    local checkPos = if myRoot and myRoot:IsA("BasePart") then myRoot.Position else camPos
+                    local checkDist = if checkPos then (checkPos - root.Position).Magnitude else 0
+                    if checkDist > maxDist then
+                        bb.Enabled = false
+                    else
+                        bb.MaxDistance = maxDist
+                        bb.StudsOffsetWorldSpace = Vector3.new(0, heightOffset, 0)
+                        local countSpecs = math.max(#st.Specs, 1)
+                        local viewDist = if camPos then (camPos - root.Position).Magnitude else checkDist
+                        -- Gentle clamped screen-space scaling: stays compact up close (<= 1.05x) and clearly readable at 100+ studs (>= 0.72x)
+                        local distScale = math.clamp((35 / math.max(viewDist, 1)) ^ 0.35, 0.72, 1.05)
+                        bb.Size = UDim2.fromOffset(countSpecs * (iconSize + 10) + 28, math.max(iconSize, timerSize + nameSize) + 28)
+                        if st.Layout then
+                            st.Layout.Padding = UDim.new(0, 6)
+                        end
+                        if st.Scale then
+                            st.Scale.Scale = distScale
+                        end
+
+                        local hasHaste = role == "survivor" and st.HasteUntil ~= nil and now < st.HasteUntil
+                        local readyStrokeColor = if role == "killer" then Color3.fromRGB(255, 95, 110) else Color3.fromRGB(85, 230, 140)
+                        local anyVisible = false
+                        for _, spec in ipairs(st.Specs) do
+                            local slot = st.Slots[spec.Key]
+                            if slot then
+                                slot.Holder.Size = UDim2.fromOffset(iconSize, iconSize)
+                                if slot.NameLabel then
+                                    slot.NameLabel.Visible = showName
+                                    slot.NameLabel.TextSize = nameSize
+                                    slot.NameLabel.TextColor3 = nameColor
+                                    slot.NameLabel.Size = UDim2.new(1, 24, 0, nameSize + 4)
+                                end
+                                slot.Timer.TextSize = timerSize
+                                slot.Timer.TextColor3 = if (hasHaste and spec.Key ~= "Inspiration")
+                                    then Color3.fromRGB(90, 255, 130)
+                                    else timerColor
+                                slot.Timer.Size = UDim2.new(1, 6, 0, timerSize + 6)
+
+                                local cd = st.Cooldowns[spec.Key]
+                                local rem = if cd then cd.Remaining else 0
+                                if rem > 0 then
+                                    anyVisible = true
+                                    slot.Holder.Visible = true
+                                    slot.Image.ImageColor3 = Color3.fromRGB(215, 215, 215)
+                                    slot.Stroke.Color = if (hasHaste and spec.Key ~= "Inspiration")
+                                        then Color3.fromRGB(90, 255, 130)
+                                        else Color3.fromRGB(120, 125, 135)
+                                    slot.Timer.Visible = showTimer
+                                    if showTimer then
+                                        slot.Timer.Text = string.format("%.1f", rem)
+                                    end
+                                else
+                                    st.Cooldowns[spec.Key] = nil
+                                    if cooldownOnly then
+                                        slot.Holder.Visible = false
+                                    else
+                                        anyVisible = true
+                                        slot.Holder.Visible = true
+                                        slot.Image.ImageColor3 = Color3.fromRGB(255, 255, 255)
+                                        slot.Stroke.Color = readyStrokeColor
+                                        slot.Timer.Visible = false
+                                    end
+                                end
+                            end
+                        end
+                        bb.Enabled = anyVisible
+                    end
+                end
+            end
+        end
+    end
+
+    local lastScan = 0
+    ToolkitState.connect(RunService.RenderStepped, function()
+        if genv.__ForsakenToolkitGeneration ~= executionGeneration or Library.Unloaded then
+            return
+        end
+        local now = os.clock()
+        if Settings.AbilityEspEnabled ~= false and (now - lastScan) >= 0.25 then
+            lastScan = now
+            for _, surv in ipairs(SurvivorsFolder:GetChildren()) do
+                hookSurvivorForEsp(surv)
+            end
+            for _, killer in ipairs(KillersFolder:GetChildren()) do
+                hookSurvivorForEsp(killer)
+            end
+        end
+        updateAllEsp(true)
+    end)
+
+    ToolkitState.abilityEsp = {
+        updateAll = updateAllEsp,
+        destroy = function()
+            for surv in pairs(tracked) do
+                removeEspEntry(surv)
+            end
+            if espFolder then
+                pcall(function()
+                    espFolder:Destroy()
+                end)
+            end
+            cleanupAbilityEsp()
         end,
     }
 end)()
@@ -9924,6 +12989,12 @@ Library:OnUnload(function()
     if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.destroy) == "function" then
         ToolkitState.stunImmunityHud.destroy()
     end
+    if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.destroy) == "function" then
+        ToolkitState.colaWarning.destroy()
+    end
+    if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.destroy) == "function" then
+        ToolkitState.abilityEsp.destroy()
+    end
 end)
 
 ToolkitState.onCleanup(function()
@@ -9939,6 +13010,12 @@ ToolkitState.onCleanup(function()
     noliParry.destroyHuds()
     if type(ToolkitState.stunImmunityHud) == "table" and type(ToolkitState.stunImmunityHud.destroy) == "function" then
         ToolkitState.stunImmunityHud.destroy()
+    end
+    if type(ToolkitState.colaWarning) == "table" and type(ToolkitState.colaWarning.destroy) == "function" then
+        ToolkitState.colaWarning.destroy()
+    end
+    if type(ToolkitState.abilityEsp) == "table" and type(ToolkitState.abilityEsp.destroy) == "function" then
+        ToolkitState.abilityEsp.destroy()
     end
     runElevated(function()
         if not Library.Unloaded then
